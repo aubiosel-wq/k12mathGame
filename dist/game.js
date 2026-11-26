@@ -131,6 +131,7 @@
       state.id = '';
     }
     state.page = parts[0] || 'map';
+    state.realmLessons = parts[2] === 'lessons';
     if (!pages[state.page] && !['lesson', 'realm', 'victory'].includes(state.page))
       state.page = 'map';
     if (['lesson', 'victory'].includes(state.page) && !byId.has(state.id))
@@ -177,7 +178,7 @@
     const name = ({ realm: realms[Number(state.id) - 1]?.name, lesson: 'Quest', victory: 'Quest complete' })[state.page] || pages[parent][0];
     const lvl = level();
     $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') + '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name">' + rankNames[Math.min(lvl - 1, rankNames.length - 1)] + '</div></div></div><div class="rank-track"><i style="width:' + xp() % 250 / 2.5 + '%"></i></div><div class="rank-meta"><span>Level ' + lvl + '</span><span>' + xp() % 250 + ' / 250 XP</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
-    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or trail game">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
+    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
     document.title = 'Mathlands · ' + name;
   }
   function mapView() {
@@ -192,7 +193,8 @@
   }
   function realmCard(r, i) {
     const all = inRealm(i + 1), list = all.filter(gradeFilter);
-    return '<button class="realm-card" data-realm="' + (i + 1) + '"><div class="realm-art"><img src="assets/realm-' + (i + 1) + '.webp" alt="' + r.scene + '" loading="lazy"><span class="realm-no">' + icon(r.icon, 12) + 'Realm 0' + (i + 1) + '</span></div><div class="realm-copy"><h3>' + r.name + '</h3><p>' + r.topic + '</p><div class="card-foot"><span>' + icon('flag', 13) + list.length + ' quests</span><span class="realm-grade">' + gradeRange(list) + '</span></div></div></button>';
+    const mode = i === 0 ? '<span class="nw-card-mode">' + icon('cube', 12) + 'Explore in 3D</span>' : '';
+    return '<button class="realm-card" data-realm="' + (i + 1) + '"><div class="realm-art"><img src="assets/realm-' + (i + 1) + '.webp" alt="' + r.scene + '" loading="lazy"><span class="realm-no">' + icon(r.icon, 12) + 'Realm 0' + (i + 1) + '</span>' + mode + '</div><div class="realm-copy"><h3>' + r.name + '</h3><p>' + r.topic + '</p><div class="card-foot"><span>' + icon('flag', 13) + list.length + ' quests</span><span class="realm-grade">' + gradeRange(list) + '</span></div></div></button>';
   }
   function mapPage() {
     return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView() + nextCard(nextQuest()) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
@@ -216,7 +218,9 @@
   }
   function realmPage() {
     const id = Number(state.id), r = realms[id - 1];
-    return '<button class="back" data-go="map">' + icon('left', 14) + 'World Map</button><div class="realm-banner"><img alt="' + r.scene + '" src="assets/realm-' + id + '.webp"><div class="banner-content"><div class="eyebrow">Realm 0' + id + '</div><h1>' + r.name + '</h1><p>' + r.about + '</p></div></div>' + sectionHead('Realm quests') + filters(true);
+    if (id === 1 && !state.realmLessons) return '<section id="numberwood"></section>';
+    const back = id === 1 ? '<a class="back" href="#realm/1">' + icon('left', 14) + 'Return to the village</a>' : '<button class="back" data-go="map">' + icon('left', 14) + 'World Map</button>';
+    return back + '<div class="realm-banner"><img alt="' + r.scene + '" src="assets/realm-' + id + '.webp"><div class="banner-content"><div class="eyebrow">Realm 0' + id + '</div><h1>' + r.name + '</h1><p>' + r.about + '</p></div></div>' + sectionHead('Realm quests') + filters(true);
   }
   function lessonSession(l) {
     let s = player.sessions[l.id];
@@ -312,7 +316,7 @@
   function gamesPage() {
     return heading('Realm expeditions', 'Trail Games', 'Play a three-round expedition in any realm and earn 25 XP for your first victory in each game.') + '<div id="trail-games"></div>';
   }
-  function winTrailGame(id) {
+  function awardExpedition(id, label) {
     const fresh = !player.trailWins[id];
     player.trailWins[id] = player.trailWins[id] || Date.now();
     const today = localDay();
@@ -321,9 +325,12 @@
     save();
     chrome();
     chime();
-    notify(fresh ? 'Expedition complete. You earned 25 XP.' : 'Expedition complete.');
+    notify(label + (fresh ? ' You earned 25 XP.' : ''));
   }
+  let village = null;
   function render() {
+    village?.destroy();
+    village = null;
     window.speechSynthesis?.cancel();
     decodeRoute();
     chrome();
@@ -332,10 +339,18 @@
       games: gamesPage, map: mapPage, journal: journalPage, tree: treePage, achievements: badgesPage, guide: guidePage, realm: realmPage, lesson: lessonPage, victory: victoryPage
     };
     $('#main').innerHTML = views[state.page]();
+    if ($('#numberwood')) {
+      village = window.mountNumberwood($('#numberwood'), {
+        grade: player.grade,
+        reducedMotion: player.motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onComplete: id => awardExpedition('numberwood:' + id, 'Village quest complete.'),
+        notify
+      });
+    }
     if ($('#results'))
       renderList();
     if ($('#trail-games'))
-      window.mountTrailGames($('#trail-games'), { grade: player.grade, onWin: winTrailGame });
+      window.mountTrailGames($('#trail-games'), { grade: player.grade, onWin: id => awardExpedition(id, 'Expedition complete.') });
     if ($('#model'))
       window.mountModel($('#model'), byId.get(state.id));
     if ($('.map-frame'))
