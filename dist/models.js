@@ -1,0 +1,576 @@
+// Interactive manipulatives for the Mathlands lesson player.
+(() => {
+  'use strict';
+
+  const colors = {ink: '#254638', green: '#53785c', leaf: '#83a478', pale: '#dce6cd', gold: '#ba894d', light: '#fbf6df', line: '#acb797'};
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const array = (count, fn) => Array.from({length: count}, (_, i) => fn(i)).join('');
+  const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
+  const compact = n => Number(n.toFixed(3));
+  const rad = degrees => degrees * Math.PI / 180;
+  const path = (d, stroke = colors.ink, width = 2, fill = 'none', attrs = '') => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${attrs}/>`;
+  const rect = (x,y,w,h,fill,stroke='none',r=0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}"/>`;
+  const circle = (x,y,r,fill,stroke='none') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}"/>`;
+  const label = (x,y,text,size=14,color=colors.ink) => `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" fill="${color}" font-size="${size}" font-family="system-ui,sans-serif" font-weight="600">${escape(text)}</text>`;
+  const plural = (n, one, many=one+'s') => `${n} ${n === 1 ? one : many}`;
+  const reducedMotion = () => document.body.classList.contains('reduce-motion') || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const illustration = (content, name) => `<svg class="mlm-svg" viewBox="0 0 360 176" role="img" aria-label="${escape(name)}">${content}</svg>`;
+
+  function installStyles() {
+    if (document.getElementById('mathlands-model-style')) return;
+    const style = document.createElement('style');
+    style.id = 'mathlands-model-style';
+    style.textContent = `
+      .mlm{width:100%;color:#254638;text-align:left;line-height:1.45}
+      .mlm *{box-sizing:border-box}
+      .mlm-caption{margin:0 0 .8rem;font-size:1rem;font-weight:580}
+      .mlm-stage{border:1px solid #cdd5bb;border-radius:12px;padding:.5rem .75rem .75rem;overflow:hidden;
+        background-color:#eef2e2;background-image:radial-gradient(#a6b39555 .75px,transparent .95px);background-size:12px 12px}
+      .mlm-art{min-width:0}.mlm-svg{display:block;height:clamp(150px,25vh,220px);width:100%;overflow:visible;max-width:580px;margin:0 auto}
+      .mlm-result,.mlm-note,.mlm-cue{text-align:center;margin:0}
+      .mlm-result{font-family:var(--serif,Georgia,serif);font-size:clamp(1.3rem,2.4vw,1.8rem);line-height:1.24;font-weight:650;color:#264333;overflow-wrap:anywhere}
+      .mlm-note,.mlm-cue{font-size:.86rem;color:#465b46;margin-top:.35rem}
+      .mlm-controls{margin-top:1rem;display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+      .mlm-control{display:grid;gap:.3rem;min-width:0}
+      .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
+      .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
+      .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-switch{display:flex;gap:.4rem;align-items:stretch;flex-wrap:wrap}
+      .mlm-switch button,.mlm-action{font:inherit;font-size:.88rem;line-height:1.35;border:1px solid #a5b198;background:#faf9ed;color:#304b37;border-radius:7px;min-height:40px;padding:.4rem .8rem;cursor:pointer}
+      .mlm-switch button[aria-pressed=true],.mlm-action{background:#315840;color:#fff8dc;border-color:#315840}
+      .mlm-action{justify-self:start}.mlm-action:disabled{cursor:default;opacity:.6}
+      .mlm-options{margin:.85rem 0 0;padding:0;border:0}.mlm-options legend{font-size:.88rem;font-weight:650;margin-bottom:.4rem}
+      .mlm-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:.4rem;margin:.6rem 0 .8rem}
+      .mlm-row{border:1px solid #c5ceaf;background:#f9faec;border-radius:8px;padding:.6rem .5rem;text-align:center;overflow-wrap:anywhere;font-size:.88rem}
+      .mlm-row b{font:650 1.1rem var(--serif,Georgia,serif);display:block;margin:.35rem 0 0}
+      .mlm-row.active{background:#dae7ca;border-color:#698866;box-shadow:inset 0 -3px 0 #719269}
+      .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
+      @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+      .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
+      @media(prefers-reduced-motion:reduce){.mlm-change *{animation:none!important}}
+      body.reduce-motion .mlm-change *{animation:none!important}
+    `;
+    document.head.append(style);
+  }
+
+  function groups(rows,items) {
+    const columns=Math.min(rows,3), levels=Math.ceil(rows/columns);
+    const groupWidth=Math.min(105,316/columns), groupHeight=Math.min(105,144/levels);
+    const dotsAcross=Math.min(items,5), down=Math.ceil(items/dotsAcross);
+    const dotStep=Math.min((groupWidth-10)/dotsAcross,(groupHeight-8)/down,20);
+    return array(rows, i => {
+      const left=180-(columns*groupWidth)/2+(i%columns)*groupWidth;
+      const top=86-(levels*groupHeight)/2+Math.floor(i/columns)*groupHeight;
+      return rect(left+2,top+2,groupWidth-4,groupHeight-4,'#f8f3d8','#a9b899',9)+array(items, j => {
+        const x=left+groupWidth/2+(j%dotsAcross-(dotsAcross-1)/2)*dotStep;
+        const y=top+groupHeight/2+(Math.floor(j/dotsAcross)-(down-1)/2)*dotStep;
+        return circle(x,y,dotStep*.34,colors.leaf,colors.green);
+      });
+    });
+  }
+
+  function daisies(total, counted) {
+    const across = Math.min(5, total), rows=Math.ceil(total/across), step=Math.min(57,260/across);
+    return array(total,i => {
+      const x=180+(i%across-(across-1)/2)*step, y=80+(Math.floor(i/across)-(rows-1)/2)*60;
+      const picked=i<counted;
+      const petals=array(8,k=>circle(9*Math.cos(k*Math.PI/4),9*Math.sin(k*Math.PI/4),6.2,picked?'#f2d079':'#fdfcf0','#a49768'));
+      return `<g transform="translate(${x} ${y})">`+path('M 0 4 Q -2 19 0 26','#719166',2.5)+path('M 0 22 Q -14 18 -11 13 Q -3 12 0 22','#719166',1,'#9eb386')+petals+circle(0,0,5.5,'#c99342')+(picked?label(0,39,i+1,12):'')+'</g>';
+    });
+  }
+
+  function grid(rows,cols) {
+    const unit=Math.min(31,234/cols,117/rows), x=180-cols*unit/2, y=79-rows*unit/2;
+    let marks=rect(x,y,cols*unit,rows*unit,'#bdd3a8',colors.green);
+    for(let i=1;i<cols;i++) marks+=path(`M${x+i*unit} ${y}v${rows*unit}`,colors.green,1);
+    for(let i=1;i<rows;i++) marks+=path(`M${x} ${y+i*unit}h${cols*unit}`,colors.green,1);
+    return marks+label(180,y+rows*unit+15,plural(cols,'column'),12)+label(x-23,79,rows,13);
+  }
+
+  function fraction(n,d) {
+    const circles=Math.max(1,Math.ceil(n/d)), radius=Math.min(58,146/circles);
+    return array(circles,i=>{
+      const x=180+(i-(circles-1)/2)*(2*radius+8), y=86;
+      return array(d,k=>{
+        const fill=i*d+k<n ? colors.leaf : '#fbf5db';
+        if(d===1) return circle(x,y,radius,fill,colors.green);
+        const start=rad(-90+360*k/d), end=rad(-90+360*(k+1)/d);
+        return path(`M ${x} ${y} L ${x+radius*Math.cos(start)} ${y+radius*Math.sin(start)} A ${radius} ${radius} 0 0 1 ${x+radius*Math.cos(end)} ${y+radius*Math.sin(end)} Z`,'#6b835f',1.2,fill);
+      });
+    });
+  }
+
+  function numberLine(a,b) {
+    const lo=Math.min(0,a,b), hi=Math.max(1,a,b), rough=(hi-lo)/10;
+    const base=10**Math.floor(Math.log10(rough));
+    const increment=[1,2,5,10].map(f=>f*base).find(f=>f>=rough);
+    const step=Number.isInteger(a)&&Number.isInteger(b)?Math.max(1,increment):increment;
+    const min=Math.floor(lo/step)*step, max=Math.ceil(hi/step)*step;
+    const at=v=>26+308*(v-min)/(max-min);
+    const ticks=array(Math.round((max-min)/step)+1,i=>{
+      const n=compact(min+i*step), x=at(n);
+      return path(`M${x} 96v14`,colors.green,1.5)+label(x,126,n,12);
+    });
+    const line=path('M20 103H340',colors.green,2)+ticks;
+    const bridges=path(`M${at(a)} 99 Q ${(at(a)+at(b))/2} 25 ${at(b)} 99`,colors.gold,2.5);
+    return line+bridges+circle(at(a),103,5.5,colors.gold,colors.ink)+circle(at(b),103,5.5,colors.green,colors.ink)+label(180,38,`Distance  ${compact(Math.abs(a-b))}`,14);
+  }
+
+  function coordinate(x,y) {
+    const n=Math.max(5,Math.ceil(Math.max(Math.abs(x),Math.abs(y)))), step=62/n;
+    const ox=180,oy=86;
+    let lines='';
+    for(let i=-n;i<=n;i++) {
+      if(i===0) continue;
+      lines+=path(`M${ox+step*i} ${oy-62}v124 M${ox-62} ${oy-step*i}h124`,'#c0cdb0',.8);
+    }
+    lines+=path(`M${ox-73} ${oy}h146 M${ox} ${oy-73}v146`,colors.green,1.6);
+    lines+=path(`M${ox+step*x} ${oy}v${-step*y}H${ox}`,colors.gold,2,'none','stroke-dasharray="3 3"');
+    return lines+circle(ox+step*x,oy-step*y,5,colors.gold,colors.ink)+label(ox+87,oy,'x',13)+label(ox+11,oy-73,'y',13)+label(ox-9,oy+11,0,10)+label(ox+62,oy+11,n,10)+label(ox-13,oy-62,n,10);
+  }
+
+  function angle(degrees) {
+    const x=148,y=117,r=77,end=rad(-degrees);
+    return path(`M${x+26} ${y} A26 26 0 0 0 ${x+26*Math.cos(end)} ${y+26*Math.sin(end)} L${x} ${y}Z`,colors.gold,1,'#e8d399')+
+      path(`M${x+r} ${y} L${x} ${y} L${x+r*Math.cos(end)} ${y+r*Math.sin(end)}`,colors.green,4)+circle(x,y,5,colors.gold,colors.ink)+label(270,79,`${degrees}°`,21);
+  }
+
+  function balance(left,right) {
+    const tilt=clamp((right-left)*3,-17,17);
+    const leftY=71-tilt,rightY=71+tilt;
+    const pan=(cx,cy,value) => path(`M${cx} ${cy} l-22 29h44Z`,colors.green,1.6)+path(`M${cx-24} ${cy+29}q24 26 48 0Z`,colors.green,1.4,'#c8d3ae')+label(cx,cy+50,value,15);
+    return path('M180 69v65 M157 138h46',colors.ink,5)+path(`M90 ${leftY} L270 ${rightY}`,colors.ink,4)+circle(180,71,5,colors.gold,colors.ink)+pan(90,leftY,left)+pan(270,rightY,right);
+  }
+
+  // Orthographic projection of the six gridded faces of a prism. Hidden
+  // faces are culled using transformed normals before the remaining faces draw.
+  function prism(w,d,h,turn) {
+    const yaw=rad(turn), pitch=rad(26), c=Math.cos(yaw),s=Math.sin(yaw);
+    const camera=([x,y,z]) => {
+      const horizontal=x*c-z*s, toward=x*s+z*c;
+      return [horizontal,-y*Math.cos(pitch)+toward*Math.sin(pitch),toward*Math.cos(pitch)+y*Math.sin(pitch)];
+    };
+    const verts=[];
+    for(const x of [0,w])for(const y of [0,h])for(const z of [0,d])verts.push(camera([x,y,z]));
+    const ext = axis=>[Math.min(...verts.map(p=>p[axis])),Math.max(...verts.map(p=>p[axis]))];
+    const [x0,x1]=ext(0),[y0,y1]=ext(1), unit=Math.min(255/(x1-x0),137/(y1-y0),37);
+    const project = p=>{
+      const [x,y]=camera(p);
+      return [180+(x-(x0+x1)/2)*unit,85+(y-(y0+y1)/2)*unit].map(compact).join(' ');
+    };
+    const faces=[
+      [[0,1,0],w,d,(u,v)=>[u,h,v],'#cdddac'],[[0,-1,0],w,d,(u,v)=>[u,0,v],'#748d6b'],
+      [[1,0,0],d,h,(u,v)=>[w,v,u],'#a2bb83'],[[-1,0,0],d,h,(u,v)=>[0,v,u],'#a2bb83'],
+      [[0,0,1],w,h,(u,v)=>[u,v,d],'#83a082'],[[0,0,-1],w,h,(u,v)=>[u,v,0],'#83a082']
+    ];
+    return faces.filter(([normal])=>camera(normal)[2]>1e-7).map(([,cols,rows,point,fill])=>{
+      const line=(u1,v1,u2,v2)=>path(`M${project(point(u1,v1))}L${project(point(u2,v2))}`,'#4c705b',.9);
+      let result=path(`M${project(point(0,0))}L${project(point(cols,0))}L${project(point(cols,rows))}L${project(point(0,rows))}Z`,'#47694e',1.3,fill);
+      for(let i=1;i<cols;i++) result+=line(i,0,i,rows);
+      for(let i=1;i<rows;i++) result+=line(0,i,cols,i);
+      return result;
+    }).join('');
+  }
+
+  function clockFace(minutes) {
+    const x=180,y=86, r=63;
+    const hand=(a,l,color,width)=>path(`M${x} ${y}L${x+l*Math.sin(rad(a))} ${y-l*Math.cos(rad(a))}`,color,width);
+    return circle(x,y,r,'#fbf5da',colors.green)+array(12,i=>{
+      const t=i*Math.PI/6;
+      return label(x+Math.sin(t)*50,y-Math.cos(t)*50,i||12,11);
+    })+hand(minutes/2,31,colors.ink,4)+hand(minutes*6,44,colors.gold,3)+circle(x,y,4,colors.green);
+  }
+
+  function hundredths(value) {
+    return array(100,i=>{
+      const x=115+(i%10)*13,y=20+Math.floor(i/10)*13;
+      const square=rect(x,y,13,13,i+1<=value?colors.leaf:'#faf7e4',colors.green);
+      return square+(value>i&&value<i+1?rect(x+.6,y+.6,11.8*(value-i),11.8,colors.leaf):'');
+    });
+  }
+
+  function fractionProduct(rows,cols) {
+    return array(6,i=>{
+      const r=Math.floor(i/2),c=i%2;
+      const color=r<rows&&c<cols?'#527f64':r<rows?'#b4d1ad':c<cols?'#ecd79d':'#fbf7e5';
+      return rect(130+c*50,24+r*42,50,42,color,colors.green);
+    });
+  }
+
+  function circularPoint(x,y,realAxis=false) {
+    const ox=180,oy=86,r=56;
+    return circle(ox,oy,r,'#e5edd8',colors.line)+path('M104 86H256 M180 14V157',colors.green,1.2)+
+      path(`M${ox} ${oy}L${ox+r*x} ${oy-r*y}`,colors.gold,2.8)+circle(ox+r*x,oy-r*y,5,colors.green,colors.ink)+
+      label(265,86,realAxis?'Re':'x',12)+label(197,19,realAxis?'Im':'y',12);
+  }
+
+  function dial(degrees) {
+    const x=180,y=86,r=60,t=rad(-degrees),ex=x+r*Math.cos(t),ey=y+r*Math.sin(t);
+    return circle(x,y,r,'#fbf6df',colors.green)+
+      path(`M${x} ${y} H${x+r} A${r} ${r} 0 0 0 ${ex} ${ey}Z`,colors.green,1.5,colors.pale)+
+      path(`M${x+r} ${y}A${r} ${r} 0 0 0 ${ex} ${ey}`,colors.gold,4)+circle(x,y,3,colors.ink)+label(278,80,degrees+'°',15);
+  }
+
+  function reflection(distance) {
+    const left=180-distance*10, right=180+distance*10;
+    return path('M180 15V155',colors.gold,2,'none','stroke-dasharray="4 4"')+
+      path(`M${left} 62l-16 43h35Z`,colors.green,2,colors.pale)+
+      path(`M${right} 62l16 43h-35Z`,colors.green,2,colors.leaf)+
+      path(`M${left} 48H${right}`,colors.green,1)+label(180,153,'Mirror line',12);
+  }
+
+  function triangle(a,b,hyp) {
+    const scale=Math.min(172/b,106/a);
+    const w=b*scale,h=a*scale,x=180-w/2,y=86+h/2;
+    return path(`M${x} ${y}v${-h}L${x+w} ${y}Z`,colors.green,2,colors.pale)+
+      path(`M${x} ${y-9}h9v9`,colors.green,1.4)+label(x-16,y-h/2,a,14)+label(180,y+14,b,14)+label(193,y-h/2-12,hyp,14);
+  }
+
+  // A surface of revolution, rendered as depth-sorted quadrilaterals.
+  function roundSolid(shape,turn) {
+    const profile = shape==='Sphere'
+      ? Array.from({length:15},(_,i)=>[3*Math.cos(i*Math.PI/14-Math.PI/2),3*Math.sin(i*Math.PI/14-Math.PI/2)])
+      : shape==='Cylinder' ? [[0,-3],[3,-3],[3,3],[0,3]] : [[0,-3],[3,-3],[0,3]];
+    const slices=24, tilt=rad(19), faces=[];
+    const vertex=(i,j)=>{
+      const t=2*Math.PI*i/slices+rad(turn), [radius,y]=profile[j];
+      const x=radius*Math.cos(t), z=radius*Math.sin(t);
+      return [180+20*x,87+20*(-y*Math.cos(tilt)+z*Math.sin(tilt)),z*Math.cos(tilt)+y*Math.sin(tilt)];
+    };
+    for(let j=0;j<profile.length-1;j++)for(let i=0;i<slices;i++) {
+      const points=[vertex(i,j),vertex(i+1,j),vertex(i+1,j+1),vertex(i,j+1)];
+      const t=2*Math.PI*(i+.5)/slices+rad(turn),light=clamp(.6-.16*Math.cos(t)+.17*Math.sin(t)+.13*j/profile.length,0,1);
+      const fill=`rgb(${Math.round(93+94*light)} ${Math.round(127+77*light)} ${Math.round(100+64*light)})`;
+      faces.push({z:points.reduce((sum,p)=>sum+p[2],0),svg:path('M'+points.map(p=>p.slice(0,2).map(compact).join(' ')).join('L')+'Z',fill,.75,fill)});
+    }
+    return faces.sort((a,b)=>a.z-b.z).map(face=>face.svg).join('');
+  }
+
+  function chart(points,index,fn) {
+    const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+    const x0=Math.min(0,...xs),x1=Math.max(x0+1,...xs),y0=Math.min(0,...ys),y1=Math.max(y0+1,...ys);
+    const px=x=>50+(x-x0)/(x1-x0)*260, py=y=>135-(y-y0)/(y1-y0)*103;
+    let image='';
+    for(let i=0;i<=4;i++) image+=path(`M50 ${32+i*103/4}h260`,'#c8d4b9',.9);
+    image+=path(`M50 ${py(0)}H310 M${px(0)} 27V141`,colors.green,1.5);
+    image+=label(35,32,compact(y1),11)+label(35,135,compact(y0),11)+label(50,153,compact(x0),11)+label(310,153,compact(x1),11);
+    if(fn) {
+      const line=Array.from({length:65},(_,i)=>{const x=x0+(x1-x0)*i/64;return [px(x),py(fn(x))].map(compact).join(' ');});
+      image+=path('M'+line.join('L'),colors.green,2);
+    }
+    image+=points.map(([x,y],i)=>circle(px(x),py(y),i===index?6:3.4,i===index?colors.gold:colors.leaf,colors.green)).join('');
+    return image;
+  }
+
+  function typeValue(text) {
+    const match=String(text).trim().replace(/−/g,'-').replace(/,/g,'').match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?:\s+[a-zA-Z]+|%)?$/);
+    return match ? Number(match[1]) : NaN;
+  }
+
+  function activityArt(lesson,index,turn) {
+    const {id,model}=lesson, {rows}=model.activity,row=rows[index];
+    const n=typeValue(row.input);
+    switch(id) {
+      case 'g6-nets': return prism(2,3,n,turn);
+      case 'g10-solids': return prism(n,n,n,turn);
+      case 'g11-radicals': return prism(Math.cbrt(n),Math.cbrt(n),Math.cbrt(n),turn);
+      case 'g10-model': return prism(4,3,n,turn);
+      case 'g8-solids': return roundSolid(row.input,turn);
+      case 'g7-scale': return grid(2*n,3*n);
+      case 'g6-ratios': {
+        const dots=(amount,y,color)=>array(amount,k=>circle(180+(k-(amount-1)/2)*17,y,6,color,colors.ink));
+        return dots(2*n,61,'#80a7b7')+dots(3*n,111,'#e3bd62')+label(180,32,'Blue pigment',12)+label(180,140,'Yellow pigment',12);
+      }
+      case 'g6-data': {
+        const data=[1,2,2,3,n];
+        return path('M26 106H334',colors.green,2)+array(13,i=>{
+          const x=26+308*i/12;
+          return path(`M${x} 103v8`,colors.green,1.2)+label(x,123,i,10);
+        })+array(data.length,i=>circle(26+308*data[i]/12,96-data.slice(0,i).filter(v=>v===data[i]).length*11,4.5,colors.leaf,colors.green));
+      }
+      case 'g7-chance': return fraction(n,8);
+      case 'g7-percent': return hundredths(100-n);
+      case 'g6-integers': return numberLine(0,n);
+      case 'g7-signed': return numberLine(-2.5,compact(-2.5+n));
+      case 'g8-transform': {
+        const pts=[[5,1],[-2,1],[4,2]];
+        return coordinate(...pts[index]);
+      }
+      case 'g12-vectors': return coordinate(3,n);
+      case 'g12-matrices': return coordinate(...[[4,3],[-3,2],[2,-3]][index]);
+      case 'g8-distance': {
+        const [a,b]=row.input.split(',').map(Number);
+        return triangle(a,b,Math.hypot(a,b));
+      }
+      case 'g10-trig': return triangle(3,4,5)+label(217,126,'θ',13);
+      case 'g10-circles': return dial(parseFloat(row.input));
+      case 'g10-probability': return fraction(...[[5,12],[3,8],[8,20]][index]);
+      case 'g12-polar':
+      case 'g11-complex':
+      case 'g11-trig': return circularPoint(...[[1,0],[0,1],[-1,0],[0,-1]][index],id==='g11-complex');
+      case 'g11-systems': {
+        const r=47,oy=89,unit=r/5;
+        const base=circle(180,oy,r,'#e7efda',colors.green)+path('M108 89H252 M180 18v139',colors.line,1);
+        const crossing=Math.sqrt(Math.max(0,25-n*n))*unit;
+        return base+path(`M108 ${oy-n*unit}H252`,colors.gold,2)+(n<=5?circle(180+crossing,oy-n*unit,4,colors.ink)+circle(180-crossing,oy-n*unit,4,colors.ink):'');
+      }
+      case 'g9-factoring': return grid(n+2,n+3);
+      case 'g12-normal': return numberLine(0,(n-50)/5);
+      case 'g12-series': {
+        let x=35;
+        const tiles=array(n,i=>{
+          const w=290/(2**(i+1)),tile=rect(x,63,w,44,i%2?colors.pale:colors.leaf,colors.green);
+          x+=w;
+          return tile+label(x-w/2,85,8/(2**i),12);
+        });
+        return rect(35,63,290,44,'#fbf5df',colors.green)+tiles+label(180,133,'16-meter span',13);
+      }
+      case 'g12-optimize': {
+        const points=[[0,0],[0,6],[2,4],[4,0]],xy=([x,y])=>[105+23*x,150-20*y],screen=points.map(xy);
+        return path('M102 151h151 M105 153V18',colors.green,1.5)+
+          path('M'+screen.map(p=>p.join(' ')).join('L')+'Z',colors.green,1.5,colors.pale)+
+          screen.map(([x,y],i)=>circle(x,y,i===index?6:3.5,i===index?colors.gold:colors.green)).join('')+label(270,150,'x',13)+label(96,17,'y',13);
+      }
+      case 'g12-integral': {
+        const x=57+68*n,y=140-33*n;
+        return path('M54 140H304 M57 143V18',colors.green,1.5)+
+          path(`M57 140H${x}V${y}Z`,colors.green,1.4,colors.pale)+path('M57 140L275 34',colors.ink,2)+
+          label(x,154,n+' min',12)+label(40,y,2*n,12)+label(80,17,'L/min',12);
+      }
+      case 'g12-derivative': {
+        const dt=parseFloat(row.input), px=t=>54+126*(t-2),py=s=>145-7*(s-4);
+        const curve=Array.from({length:43},(_,i)=>{const t=2+i/20;return [px(t),py(t*t)].join(' ');});
+        const t2=3+dt,slope=6+dt;
+        return path('M51 145h275 M54 147V20',colors.green,1.2)+path('M'+curve.join('L'),colors.green,2.8)+
+          path(`M${px(2.25)} ${py(9-.75*slope)}L${px(4)} ${py(9+slope)}`,colors.gold,2)+
+          circle(px(3),py(9),4.5,colors.ink)+circle(px(t2),py(t2*t2),3.5,colors.gold)+label(255,153,'Time (s)',11)+label(75,22,'s(t) = t²',12);
+      }
+      case 'g12-limits': {
+        const x=v=>180+810*(v-1),y=v=>83-440*(v-2);
+        return path(`M${x(.84)} ${y(1.84)}L${x(1.16)} ${y(2.16)}`,colors.green,2)+circle(180,83,5,'#f6f6e8',colors.ink)+
+          (n===1?'':circle(x(n),y(n+1),4.5,colors.gold,colors.ink))+label(243,99,'(1, 2) is open',11);
+      }
+    }
+    const points=rows.map(r=>[typeValue(r.input),typeValue(r.output)]);
+    if(points.every(pair=>pair.every(Number.isFinite))) {
+      const curves={'g9-quadratics':x=>x*(6-x),'g9-features':x=>x*(4-x),'g11-polynomials':x=>(x-2)**2*(x+1),'g7-proportion':x=>5*x,'g8-slope':x=>5+2*x,'g8-functions':x=>1+2*x};
+      return chart(points,index,curves[id]);
+    }
+    return '';
+  }
+
+  function activityView(lesson, root,controls,display) {
+    const {activity}=lesson.model, rows=activity.rows;
+    const selector=document.createElement('fieldset');
+    selector.className='mlm-options';
+    selector.innerHTML=`<legend>${escape(activity.label)}</legend><div class="mlm-switch">${rows.map(r=>`<button type="button" aria-pressed="false">${escape(r.input)}</button>`).join('')}</div>`;
+    controls.before(selector);
+    const buttons=[...selector.querySelectorAll('button')];
+    let index=0,turn=32;
+    const solid=['g8-solids','g10-solids','g6-nets','g11-radicals','g10-model'].includes(lesson.id);
+    const draw=(animate=true)=>{
+      const row=rows[index];
+      const art=activityArt(lesson,index,turn);
+      const diagram=art ? illustration(art,`${activity.label} ${row.input}, ${row.output}`) :
+        `<div class="mlm-rows">${rows.map((r,i)=>`<div class="mlm-row${i===index?' active':''}">${escape(r.input)}<b>${escape(r.output)}</b></div>`).join('')}</div>`;
+      display(diagram,row.output,row.note,animate);
+      buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
+    };
+    let timer=null;
+    const play=document.createElement('button');
+    play.type='button';play.className='mlm-action';play.textContent='Play steps';
+    function stop() {
+      window.clearTimeout(timer);timer=null;play.textContent='Play steps';play.setAttribute('aria-pressed','false');
+    }
+    function step() {
+      if(!root.isConnected||index===rows.length-1) {stop();return;}
+      index++;draw();
+      timer=window.setTimeout(step,1600);
+    }
+    play.setAttribute('aria-pressed','false');
+    play.addEventListener('click',()=>{
+      if(timer!==null) {stop();return;}
+      index=0;draw();play.textContent='Pause steps';play.setAttribute('aria-pressed','true');
+      timer=window.setTimeout(step,1200);
+    });
+    buttons.forEach((b,i)=>b.addEventListener('click',()=>{stop();index=i;draw();}));
+    if(rows.length>1) selector.querySelector('.mlm-switch').append(play);
+    if(solid) {
+      const spin=range(controls,'Rotate model',turn,0,360,1,v=>{turn=v;draw(false);},v=>v+'°');
+      enableDrag(root,spin);
+    }
+    draw(false);
+  }
+
+  function range(controls,name,value,min,max,step,changed,show=String) {
+    const holder=document.createElement('label');
+    holder.className='mlm-control';
+    holder.innerHTML=`<span>${escape(name)}<output aria-hidden="true"></output></span><input type="range" aria-label="${escape(name)}">`;
+    const input=holder.querySelector('input'), output=holder.querySelector('output');
+    Object.assign(input,{min,max,step,value});
+    const set=(v,notify=true)=>{
+      input.value=v;
+      const normalized=Number(input.value);
+      output.textContent=show(normalized);
+      input.setAttribute('aria-valuetext',show(normalized));
+      if(notify) changed(normalized);
+    };
+    input.addEventListener('input',()=>set(Number(input.value)));
+    controls.append(holder);
+    set(value,false);
+    return {input,set};
+  }
+
+  function enableDrag(root,spin) {
+    root.dataset.solid='true';
+    const surface=root.querySelector('.mlm-art');
+    let drag=null;
+    surface.addEventListener('pointerdown',event=>{
+      if(event.button!==0 || !event.isPrimary) return;
+      drag={id:event.pointerId,x:event.clientX,turn:Number(spin.input.value)};
+      surface.setPointerCapture(event.pointerId);
+    });
+    surface.addEventListener('pointermove',event=>{
+      if(drag?.id!==event.pointerId) return;
+      spin.set(((Math.round(drag.turn+(event.clientX-drag.x)*.8)%360)+360)%360);
+    });
+    const stop=()=>{drag=null;};
+    surface.addEventListener('lostpointercapture',stop);
+    surface.addEventListener('pointercancel',stop);
+    if(reducedMotion()) return;
+    const motion=document.createElement('button');
+    motion.className='mlm-action';motion.type='button';motion.textContent='Spin model';
+    motion.setAttribute('aria-pressed','false');
+    root.querySelector('.mlm-controls').append(motion);
+    let frame=null;
+    function endSpin() {
+      window.cancelAnimationFrame(frame);frame=null;motion.textContent='Spin model';motion.setAttribute('aria-pressed','false');
+    }
+    motion.addEventListener('click',()=>{
+      if(frame!==null) {endSpin();return;}
+      const from=Number(spin.input.value), start=performance.now();
+      motion.textContent='Pause spin';motion.setAttribute('aria-pressed','true');
+      function animate(now) {
+        if(!root.isConnected||reducedMotion()) {endSpin();return;}
+        spin.set(Math.round((from+(now-start)*.043)%360));
+        frame=window.requestAnimationFrame(animate);
+      }
+      frame=window.requestAnimationFrame(animate);
+    });
+    surface.addEventListener('pointerdown',endSpin);
+    spin.input.addEventListener('input',endSpin);
+  }
+
+  function primaryView(lesson,root,controls,display) {
+    const {model,id}=lesson;
+    let {a,b}=model, c=model.c??2, turn=32, counted=0;
+    let draw, interaction;
+    const variable=(name,key,start,min,max,step=1,format=String)=>range(controls,name,start,min,max,step,v=>{
+      if(key==='a') a=v;
+      else if(key==='b') b=v;
+      else c=v;
+      draw();
+    },format);
+    const result=(art,total,note,animate=true)=>display(illustration(art,total),total,note,animate);
+    if(id==='k-count') {
+      draw=()=>{result(daisies(b,counted),`${counted} of ${plural(b,'daisy','daisies')} counted`,counted===b?'You counted every daisy.':'Touch the button to count the next daisy.');interaction.textContent=counted===b?'Count again':'Count one daisy';};
+      interaction=document.createElement('button');
+      interaction.className='mlm-action';interaction.type='button';
+      interaction.addEventListener('click',()=>{counted=counted===b?0:counted+1;draw();});
+      controls.append(interaction);
+    } else if(id==='1-clock'||id==='2-time') {
+      const isHalf=id==='1-clock',step=isHalf?30:5;
+      a=(isHalf?4:8)*60+(isHalf?30:15);
+      const time=m=>`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,'0')}`;
+      draw=()=>result(clockFace(a),time(a),'The short hand shows hours. The long hand shows minutes.');
+      variable('Time','a',a,0,720-step,step,time);
+    } else if(id==='4-lines') {
+      a=5;
+      draw=()=>result(reflection(a),plural(a,'unit')+' on each side','Matching points lie the same distance from the mirror line.');
+      variable('Distance from mirror','a',a,2,10);
+    } else if(id==='4-decimals'||id==='5-decimals') {
+      const scale=id==='4-decimals'?100:1000, precision=scale===100?2:3;
+      a=Math.round(scale*a/b);
+      draw=()=>result(hundredths(100*a/scale),`${a}/${scale} = ${(a/scale).toFixed(precision)}`,scale===100?'Ten small squares make one tenth of the whole.':'Each full square is ten thousandths. Ten full squares make one tenth.');
+      variable(scale===100?'Shaded hundredths':'Shaded thousandths','a',a,0,scale);
+    } else if(id==='5-fraction-product') {
+      a=2;b=1;
+      draw=()=>result(fractionProduct(a,b),`${a}/3 × ${b}/2 = ${a*b}/6`,'The darker overlap shows the part covered by both selections.');
+      variable('Rows out of three','a',a,0,3);variable('Columns out of two','b',b,0,2);
+    } else if(id==='5-decimal-math') {
+      draw=()=>result(hundredths(a*b),`${(a/10).toFixed(1)} × ${(b/10).toFixed(1)} = ${(a*b/100).toFixed(2)}`,`The product shades ${a*b} of one hundred squares.`);
+      variable('First factor in tenths','a',a,0,10);variable('Second factor in tenths','b',b,0,10);
+    } else if(id==='5-patterns') {
+      c=1;
+      draw=()=>result(coordinate(a*c,b*c),`(${a*c}, ${b*c})`,`After ${plural(c,'bell')}, wheel A has made ${a*c} turns and wheel B has made ${b*c}.`);
+      variable('Bells','c',c,0,4);
+    } else {
+      switch(model.type) {
+        case 'groups':
+          draw=()=>result(groups(a,b),`${plural(a,'group')} of ${b} = ${a*b}`,'Count across the groups to find the total.');
+          variable('Groups','a',a,1,Math.max(6,a));variable('Items per group','b',b,1,Math.max(12,b));break;
+        case 'area':
+          draw=()=>result(grid(a,b),id==='3-perimeter'?`Perimeter = ${2*(a+b)} units`:`${a} × ${b} = ${plural(a*b,'square unit')}`,
+            id==='3-perimeter'?`The four sides measure ${a}, ${b}, ${a}, and ${b} units.`:`${plural(a,'row')} of ${plural(b,'square')}.`);
+          variable('Rows','a',a,1,Math.max(10,a));variable('Columns','b',b,1,Math.max(10,b));break;
+        case 'line': {
+          const low=Math.min(0,a,b),high=Math.max(10,a+4,b+4);
+          draw=()=>result(numberLine(a,b),`${a} ${a<b?'<':a>b?'>':'='} ${b}`,`The two marks are ${plural(Math.abs(b-a),'unit')} apart.`);
+          variable('First mark','a',a,low,high);variable('Second mark','b',b,low,high);break;
+        }
+        case 'fraction': {
+          const limit=Math.max(12,b);
+          draw=()=>result(fraction(a,b),`${a}/${b}`,`${plural(a,'shaded part')}. Each whole has ${plural(b,'equal part')}.`);
+          const number=variable('Shaded parts','a',a,0,Math.max(b,a)*2);
+          range(controls,'Parts per whole',b,1,limit,1,v=>{
+            b=v;number.input.max=b*2;a=Math.min(a,b*2);number.set(a,false);draw();
+          });break;
+        }
+        case 'angle':
+          draw=()=>result(angle(a),`${a}°`, a===0?'Zero angle':a<90?'Acute angle':a===90?'Right angle':a<180?'Obtuse angle':'Straight angle');
+          variable('Angle','a',a,0,180,1,v=>v+'°');break;
+        case 'plot':
+          draw=()=>result(coordinate(a,b),`(${a}, ${b})`,'Read the horizontal coordinate first, then the vertical coordinate.');
+          variable('Horizontal coordinate','a',a,0,Math.max(8,a));variable('Vertical coordinate','b',b,0,Math.max(8,b));break;
+        case 'balance': {
+          const total=a+b, fixed=a;
+          draw=()=>result(balance(fixed+b,total),`${fixed} + ${b} ${fixed+b<total?'<':fixed+b>total?'>':'='} ${total}`,fixed+b===total?'Both pans hold the same amount.':'The heavier pan sits lower.');
+          variable('Add to the left pan','b',b,0,total+2);break;
+        }
+        case 'solid': {
+          draw=(animate=true)=>result(prism(a,b,c,turn),`${a} × ${b} × ${c} = ${plural(a*b*c,'cube')}`,`${plural(c,'layer')} of ${a*b} cubes. Drag the block to turn it.`,animate);
+          variable('Layers','c',c,1,Math.max(c,6));
+          const spin=range(controls,'Rotate block',turn,0,360,1,v=>{turn=v;draw(false);},v=>v+'°');
+          enableDrag(root,spin);break;
+        }
+        default:return;
+      }
+    }
+    draw();
+  }
+
+  window.mountModel=function mountModel(container,lesson) {
+    if(!container || !lesson?.model) return;
+    installStyles();
+    const root=document.createElement('section');
+    root.className='mlm';
+    root.setAttribute('aria-label','Interactive mathematics model');
+    const captions={'4-lines':'Slide a triangle away from the mirror line and watch its reflection.','5-decimal-math':'Multiply two decimal lengths and count hundredths of a whole.','1-clock':'Move the hands in half-hour steps.','2-time':'Move the hands in five-minute steps.'};
+    root.innerHTML=`<p class="mlm-caption">${escape(captions[lesson.id]||lesson.model.caption)}</p><div class="mlm-stage"><div class="mlm-art"></div><div aria-live="polite" aria-atomic="true"><p class="mlm-result"></p><p class="mlm-note"></p></div></div><div class="mlm-controls"></div>`;
+    container.replaceChildren(root);
+    const stage=root.querySelector('.mlm-stage'),art=root.querySelector('.mlm-art'),value=root.querySelector('.mlm-result'),note=root.querySelector('.mlm-note');
+    const controls=root.querySelector('.mlm-controls');
+    function display(diagram,answer,detail,animate=true) {
+      art.innerHTML=diagram;
+      if(value.textContent!==String(answer)) value.textContent=answer;
+      if(note.textContent!==String(detail)) note.textContent=detail||'';
+      stage.classList.remove('mlm-change');
+      if(animate && !reducedMotion()) {
+        void stage.offsetWidth;
+        stage.classList.add('mlm-change');
+      }
+    }
+    if(lesson.model.activity?.rows?.length) activityView(lesson,root,controls,display);
+    else primaryView(lesson,root,controls,display);
+  };
+})();
