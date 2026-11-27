@@ -1,4 +1,4 @@
-// An orthographic 3D renderer and walking controller for the Numberwood village.
+// Shared orthographic renderer, camera, and walking controls for the explorable realms.
 (() => {
   'use strict';
 
@@ -211,21 +211,28 @@
     }
   }
 
-  window.mountNumberwoodScene = function mountNumberwoodScene(canvas, options={}) {
-    const art=window.NumberwoodArt;
+  function mountMathlandsScene(canvas, options={}) {
+    const art=options.art || window.NumberwoodArt;
+    const mesa=options.theme==='mesa';
     const ctx=canvas.getContext('2d',{alpha:false});
-    if (!art || !ctx) throw new Error('Numberwood needs a 2D canvas and its village artwork.');
+    if (!art || !ctx) throw new Error('The explorable realm needs a 2D canvas and its artwork.');
     const walkable=(x,z)=>x>=-LIMIT.x && x<=LIMIT.x && z>=-LIMIT.z && z<=LIMIT.z && art.isWalkable(x,z);
-    const graph=makeNavigator(walkable);
+    let graph=makeNavigator(walkable);
+    const spawn=options.spawn || {x:0,z:5};
     const initial=options.initial || {};
-    const saved={x:finite(initial.x,0),z:finite(initial.z,5)};
-    const player=walkable(saved.x,saved.z)?saved:{x:0,z:5};
+    const saved={x:finite(initial.x,spawn.x),z:finite(initial.z,spawn.z)};
+    // A camera save can outlive a bridge save. Start on the accessible bank in that case.
+    function canStandAt(point) {
+      return walkable(point.x,point.z) && (!mesa || graph.clear(spawn,point) || !!graph.route(spawn,point));
+    }
+    const player=canStandAt(saved)?saved:{...spawn};
     let playerYaw=0, yaw=finite(initial.yaw,START_YAW), targetYaw=yaw;
     let zoom=clamp(finite(initial.zoom,1),.75,2), targetZoom=zoom;
-    let entities=options.entities || [],activeIds=new Set();
-    let world=art.terrain().filter(f=>f.v?.length>=3).map(prepareFace);
+    let entities=options.entities || [], activeIds=new Set(entities.filter(e=>e.active).map(e=>e.id));
+    const buildTerrain=()=>art.terrain().filter(f=>f.v?.length>=3).map(prepareFace);
+    let world=buildTerrain(), mesaFrame=null;
     let width=0,height=0,dpr=1,scale=16,tx=0,ty=0;
-    let camX=0,camZ=-0.85, sin=Math.sin(yaw),cos=Math.cos(yaw);
+    let camX=0,camZ=mesa?0:-0.85, sin=Math.sin(yaw),cos=Math.cos(yaw);
     let projectedYaw=Infinity,bands=[],cacheReadyAt=0,nextCache=0;
     let frame=0,dead=false,dirty=true,near=null,hover=null;
     let nextEntity=null,path=[],direction=null,moving=false;
@@ -267,8 +274,26 @@
       if(found!==near){near=found;dirty=true;options.onNear?.(near);}
     }
     function stopPath() {path=[];nextEntity=null;groundMark=null;}
+    function refreshWorld() {
+      stopPath();
+      graph=makeNavigator(walkable);
+      world=buildTerrain();
+      bands=[];
+      projectedYaw=Infinity;
+      nextCache=0;
+      mesaFrame=null;
+      dirty=true;
+      if (!canStandAt(player)) {
+        player.x=spawn.x;
+        player.z=spawn.z;
+        needsSave=true;
+        persist(true);
+      }
+      updateNear();
+    }
     function touchEntity(id) {
-      if(!lookup(id)) return;
+      const entity=lookup(id);
+      if(!entity || distance(player,entity)>2.15 || !graph.clear(player,entity)) return;
       stopPath();moving=false;direction=null;keys.clear();
       persist(true);options.onInteract?.(id);
     }
@@ -277,7 +302,7 @@
       if(!target) return false;
       if(distance(player,target)<=1.85 && graph.clear(player,target)) {touchEntity(id);return true;}
       const next=graph.route(player,{x:target.x,z:target.z});
-      if(!next) return false;
+      if(!next?.length) return false;
       direction=null;keys.clear();path=next;nextEntity=id;groundMark={x:target.x,z:target.z};dirty=true;
       return true;
     }
@@ -338,7 +363,9 @@
       const p=screenXY(e);
       if(press && press.mode==='tap' && !press.drag && !cancelled){
         const id=targetAt(p);
-        if(id)goTo(id);else pinGround(fromScreen(p.x,p.y));
+        if(id) {
+          if(!goTo(id)) options.onBlocked?.(id);
+        } else pinGround(fromScreen(p.x,p.y));
       }
       pointers.delete(e.pointerId);press=null;
     }
@@ -409,7 +436,8 @@
       const aspect=width/height;
       // At phone widths the player carries the camera further across the village.
       const follow=clamp((1.35-aspect)*.83+.22,.18,.84) + Math.max(0,zoom-1)*.15;
-      const targetX=player.x*follow, targetZ=-.9+(player.z-5)*follow;
+      const targetX=player.x*follow;
+      const targetZ=mesa ? player.z*follow : -.9+(player.z-5)*follow;
       const camEase=reduced?1:1-Math.exp(-dt*4);
       const newX=camX+(targetX-camX)*camEase,newZ=camZ+(targetZ-camZ)*camEase;
       if(Math.abs(newX-camX)+Math.abs(newZ-camZ)>.0003 || wasYaw!==yaw || wasZoom!==zoom)dirty=true;
@@ -444,7 +472,7 @@
       const pad=important?9:7,boxH=fontSize+9,r=boxH/2;
       const boxW=Math.ceil(ctx.measureText(text).width)+pad*2+(marked?12:0);
       const left=x-boxW/2, top=y-boxH;
-      ctx.fillStyle=important?'#2b4836':'rgba(44,62,47,.89)';
+      ctx.fillStyle=mesa ? (important?'#573b30':'rgba(69,47,43,.92)') : (important?'#2b4836':'rgba(44,62,47,.89)');
       ctx.strokeStyle=important?'#f1cf76':'rgba(255,246,208,.72)';
       ctx.lineWidth=important?1.6:.85;
       ctx.beginPath();
@@ -465,13 +493,14 @@
       hoverZones=[];
       const labels=[];
       for(const e of entities) {
-        const npc=e.type==='npc';
-        const feet=toScreen(e.x,.12,e.z),head=toScreen(e.x,npc?2.6:.92,e.z);
+        const npc=e.type==='npc', station=e.type==='station';
+        const labelHeight=finite(e.labelHeight,station?2.05:npc?2.6:.92);
+        const feet=toScreen(e.x,.12,e.z),head=toScreen(e.x,labelHeight,e.z);
         if(feet.x< -70 || feet.x>width+70 || head.y>height+30 || feet.y<0)continue;
-        const radius=Math.max(width<520?15:12,scale*(npc?.62:.60));
+        const radius=Math.max(width<520?15:12,scale*(station?.94:npc?.62:.60));
         hoverZones.push({id:e.id,x:feet.x,y:(feet.y+head.y)/2,rx:radius,ry:Math.max(14,(feet.y-head.y)/2+6)});
         const active=activeIds.has(e.id);
-        if(npc||hover===e.id)labels.push({e,active,head,npc});
+        if(npc||station||hover===e.id)labels.push({e,active,head,npc});
       }
       // Draw the selected character's name last if two labels cross.
       labels.sort((a,b)=>Number(a.active)-Number(b.active) || a.head.y-b.head.y);
@@ -518,24 +547,39 @@
     }
     function draw(t) {
       // Use a closer camera on narrow screens; automatic tracking keeps all stations visitable.
-      scale=Math.min(height/22.8,Math.max(width/44.9,Math.min(width/23.0,height/27,15.0)))*zoom;
-      tx=width*.5-(cos*camX-sin*camZ)*scale;
-      ty=height*(width/height>1.7?.525:.60)-(sin*camX+cos*camZ)*SIN_PITCH*scale;
       if(Math.abs(yaw-projectedYaw)>.001 || !Number.isFinite(projectedYaw)) {
         bands=assembleBands(world.map(f=>projectFace(f,sin,cos)));
         projectedYaw=yaw;nextCache=0;cacheReadyAt=t+150;
+        if(mesa && bands.length) {
+          // Include cliff walls and river in the overview. Phones follow the traveler more closely.
+          const left=Math.min(...bands.map(b=>b.x0)), right=Math.max(...bands.map(b=>b.x1));
+          const top=Math.min(...bands.map(b=>b.y0)), bottom=Math.max(...bands.map(b=>b.y1));
+          mesaFrame={x:(left+right)/2,y:(top+bottom)/2,w:right-left,h:bottom-top};
+        }
+      }
+      if(mesaFrame) {
+        const horizontalSpan=width/height>1.4 ? mesaFrame.w+3 : Math.min(mesaFrame.w+3,30);
+        scale=Math.min(width/horizontalSpan,height/(mesaFrame.h+2.2))*zoom;
+        tx=width*.5-(mesaFrame.x+cos*camX-sin*camZ)*scale;
+        ty=height*.53-(mesaFrame.y+(sin*camX+cos*camZ)*SIN_PITCH)*scale;
+      } else {
+        scale=Math.min(height/22.8,Math.max(width/44.9,Math.min(width/23.0,height/27,15.0)))*zoom;
+        tx=width*.5-(cos*camX-sin*camZ)*scale;
+        ty=height*(width/height>1.7?.525:.60)-(sin*camX+cos*camZ)*SIN_PITCH*scale;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);
-      sky(ctx,width,height,yaw);
+      (art.background || sky)(ctx,width,height,yaw);
       setTransform();
       const clock=reduced?0:t/1000;
       const dynamic=[];
       emitDynamic(dynamic,art.scenery(clock));
       if(groundMark && !nextEntity) emitDynamic(dynamic,ring(groundMark.x,groundMark.z,.47,'#fff1b2'));
       for(const e of entities) {
-        const npc=e.type==='npc', active=activeIds.has(e.id);
-        emitDynamic(dynamic,[shadow(e.x,e.z,npc?.62:.53,npc?.38:.32)]);
+        const npc=e.type==='npc', station=e.type==='station', active=activeIds.has(e.id);
+        if(!station)emitDynamic(dynamic,[shadow(e.x,e.z,npc?.62:.53,npc?.38:.32)]);
         if(active || e.id===hover)emitDynamic(dynamic,ring(e.x,e.z,npc?.88:.66,active?'#fff1a2':'#eeeed3',.14,.10));
+        // Stations (ruler, bench, scale, depot) are modeled in the permanent landscape.
+        if(station)continue;
         const faces=npc ? art.actor(e.kind,e.x,e.z,.28,clock,false) : art.item(e.type,e.x,e.z,clock);
         emitDynamic(dynamic,faces,[e.x,e.z]);
       }
@@ -570,6 +614,8 @@
     updateNear();
     draw(performance.now());
     frame=requestAnimationFrame(loop);
-    return {goTo,interact,rotate,zoomBy,move,setEntities,setActive,resize,destroy};
-  };
+    return {goTo,interact,rotate,zoomBy,move,setEntities,setActive,resize,refreshWorld,destroy};
+  }
+  window.mountMathlandsScene=mountMathlandsScene;
+  window.mountNumberwoodScene=mountMathlandsScene;
 })();

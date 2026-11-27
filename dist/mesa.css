@@ -1,0 +1,71 @@
+/* The canyon uses the atlas exploration controls and a sandstone station ledger. */
+.ms-header .eyebrow,.ms-mission .tinycap {color:#92613e}
+.ms-header .eyebrow::before {background:#ba8455}
+.ms-stage {border-color:#bba280;background:#dfbe96}
+.ms-stage .nw-viewport {height:clamp(345px,34vw,545px);background:#efd0aa}
+.ms-stage .nw-place {background:#503b2aeb;border-color:#eed19799}
+.ms-stage .nw-controls {background:#f3ead5;border-color:#cfb995;color:#66563b}
+.ms-stage .nw-controls-line kbd {border-color:#d5c4a5;color:#68533a}
+.ms-stage .nw-help {color:#70583b}
+.ms-stage .nw-scene-tools {border-color:#b7a083;background:#fff6e4ef}
+.ms-stage .nw-tool {color:#6b4f34}
+.ms-stage .nw-tool:hover,.ms-stage .nw-help:hover {background:#eadcc0}
+.ms-stage .nw-near {background:#67472fed;border-color:#dcc49a}
+.ms-stage .nw-expanded,.ms-stage.nw-expanded .nw-viewport {height:auto}
+.ms-dashboard {display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,.4fr);gap:12px;margin:14px 0 24px}
+.ms-mission {background:linear-gradient(110deg,#f3e4ca,#fbf5e8 75%);border-color:#d9c5a5}
+.ms-mission .nw-quest-crest {background:#ecd1a5;border-color:#d0a76a;color:#825830;box-shadow:inset 0 0 0 3px #f8e7c9}
+.ms-mission .nw-mission-info p {color:#6d614b}
+.ms-ledger {border:1px solid #d8d3c1;background:var(--paper);border-radius:9px;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;padding:10px 6px}
+.ms-ledger>div {padding:0 6px;text-align:center;min-width:0}
+.ms-ledger>div+div {border-left:1px solid #e0dccb}
+.ms-ledger small {font-size:.68rem;font-weight:600;display:block;margin-bottom:3px;color:#716b56}
+.ms-ledger b {font:650 1.18rem/1.1 var(--serif);color:#554931;white-space:nowrap}
+.ms-stations {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.ms-card {padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;border:1px solid #d6ceb8;background:var(--paper);border-radius:9px;box-shadow:0 2px 4px #3523130d;transition:transform .18s,border-color .18s}
+.ms-card:hover {transform:translateY(-2px);border-color:#a58862}
+.ms-card[aria-current] {border-color:#bd9359}
+.ms-card-art,.ms-modal-art {display:block;background-image:url('assets/mesa-stations.jpg');background-size:200% 200%;background-repeat:no-repeat}
+.ms-card-art {width:100%;aspect-ratio:2.8;border-bottom:1px solid #d3b78d}
+.ms-art-survey {background-position:0 0}
+.ms-art-bench {background-position:100% 0}
+.ms-art-scale {background-position:0 100%}
+.ms-art-depot {background-position:100% 100%}
+.ms-card-copy {padding:10px 12px 11px}
+.ms-card-copy strong {display:block;font:650 1.2rem/1.22 var(--serif);color:#374430;letter-spacing:-.02em}
+.ms-card-copy span {display:block;font-size:.76rem;color:#6c705e;margin-top:3px}
+.ms-dialog {max-width:530px}
+.ms-dialog-head {border-bottom:1px solid #dac9ab;background:#f5ecd8}
+.ms-modal-art {height:78px;border-bottom:1px solid #d6bf96}
+.ms-modal-title {padding:11px 19px 9px}
+.ms-modal-title .tinycap {color:#906e45;font-size:.59rem;letter-spacing:.13em}
+.ms-modal-title h2 {font-size:1.55rem;margin:3px 0}
+.ms-plain-title {padding:18px 46px 14px 18px}
+.ms-dialog .nw-close {color:#4c402f;background:#fff9e9f5;border-color:#bca98b}
+.ms-dialog .nw-dialog-body {padding:16px 19px 19px}
+.ms-dialog .nw-log-current .nw-log-dot {background:#a6783e}
+@media(max-width:1080px) {
+  .ms-dashboard {grid-template-columns:minmax(0,1fr) 175px;gap:9px}
+  .ms-stations {gap:9px}
+  .ms-card-copy {padding:9px}
+}
+@media(max-width:875px) {
+  .ms-dashboard {grid-template-columns:1fr;gap:6px}
+  .ms-ledger {padding:6px}
+  .ms-ledger>div {display:flex;align-items:baseline;justify-content:center;gap:6px}
+  .ms-ledger small {margin:0}
+  .ms-ledger b {font-size:.98rem}
+  .ms-card-copy strong {font-size:1.05rem}
+}
+@media(max-width:610px) {
+  .ms-stage .nw-viewport {height:clamp(305px,80vw,410px)}
+  .ms-dashboard {margin:9px 0 17px}
+  .ms-stations {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ms-card-art {aspect-ratio:2.8}
+  .ms-ledger small {font-size:.66rem}
+  .ms-card-copy span {font-size:.71rem}
+  .ms-dialog {max-height:91dvh}
+  .ms-modal-art {height:52px}
+  .ms-modal-title {padding:8px 14px}
+  .ms-dialog .nw-dialog-body {padding:12px 13px 15px}
+}

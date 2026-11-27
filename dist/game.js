@@ -193,7 +193,7 @@
   }
   function realmCard(r, i) {
     const all = inRealm(i + 1), list = all.filter(gradeFilter);
-    const mode = i === 0 ? '<span class="nw-card-mode">' + icon('cube', 12) + 'Explore in 3D</span>' : '';
+    const mode = i < 2 ? '<span class="nw-card-mode">' + icon('cube', 12) + 'Explore in 3D</span>' : '';
     return '<button class="realm-card" data-realm="' + (i + 1) + '"><div class="realm-art"><img src="assets/realm-' + (i + 1) + '.webp" alt="' + r.scene + '" loading="lazy"><span class="realm-no">' + icon(r.icon, 12) + 'Realm 0' + (i + 1) + '</span>' + mode + '</div><div class="realm-copy"><h3>' + r.name + '</h3><p>' + r.topic + '</p><div class="card-foot"><span>' + icon('flag', 13) + list.length + ' quests</span><span class="realm-grade">' + gradeRange(list) + '</span></div></div></button>';
   }
   function mapPage() {
@@ -218,8 +218,13 @@
   }
   function realmPage() {
     const id = Number(state.id), r = realms[id - 1];
-    if (id === 1 && !state.realmLessons) return '<section id="numberwood"></section>';
-    const back = id === 1 ? '<a class="back" href="#realm/1">' + icon('left', 14) + 'Return to the village</a>' : '<button class="back" data-go="map">' + icon('left', 14) + 'World Map</button>';
+    const playable = id === 1 || id === 2;
+    if (playable && !state.realmLessons) {
+      return id === 1 ? '<section id="numberwood"></section>' : '<section id="measure-mesa"></section>';
+    }
+    const back = playable
+      ? '<a class="back" href="#realm/' + id + '">' + icon('left', 14) + (id === 1 ? 'Return to the village' : 'Return to the canyon') + '</a>'
+      : '<button class="back" data-go="map">' + icon('left', 14) + 'World Map</button>';
     return back + '<div class="realm-banner"><img alt="' + r.scene + '" src="assets/realm-' + id + '.webp"><div class="banner-content"><div class="eyebrow">Realm 0' + id + '</div><h1>' + r.name + '</h1><p>' + r.about + '</p></div></div>' + sectionHead('Realm quests') + filters(true);
   }
   function lessonSession(l) {
@@ -327,10 +332,10 @@
     chime();
     notify(label + (fresh ? ' You earned 25 XP.' : ''));
   }
-  let village = null;
+  let activeRealm = null;
   function render() {
-    village?.destroy();
-    village = null;
+    activeRealm?.destroy();
+    activeRealm = null;
     window.speechSynthesis?.cancel();
     decodeRoute();
     chrome();
@@ -339,11 +344,14 @@
       games: gamesPage, map: mapPage, journal: journalPage, tree: treePage, achievements: badgesPage, guide: guidePage, realm: realmPage, lesson: lessonPage, victory: victoryPage
     };
     $('#main').innerHTML = views[state.page]();
-    if ($('#numberwood')) {
-      village = window.mountNumberwood($('#numberwood'), {
+    const realmRoot = $('#numberwood') || $('#measure-mesa');
+    if (realmRoot) {
+      const mesa = realmRoot.id === 'measure-mesa';
+      const mountRealm = mesa ? window.mountMeasureMesa : window.mountNumberwood;
+      activeRealm = mountRealm(realmRoot, {
         grade: player.grade,
         reducedMotion: player.motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
-        onComplete: id => awardExpedition('numberwood:' + id, 'Village quest complete.'),
+        onComplete: id => awardExpedition((mesa ? 'mesa:' : 'numberwood:') + id, mesa ? 'Canyon milestone complete.' : 'Village quest complete.'),
         notify
       });
     }
