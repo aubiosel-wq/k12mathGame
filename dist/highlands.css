@@ -1,0 +1,57 @@
+.ah-header .eyebrow {color:#566387}
+.ah-header .eyebrow::before {background:#7b7d9a}
+.ah-stage {border-color:#9fa8b7;background:#d2d6df}
+.ah-stage .nw-viewport {height:clamp(355px,36vw,560px);background:#c3d3e2}
+.ah-stage .nw-place,.ah-stage .nw-near {background:#303f57f2;border-color:#dfcca58c}
+.ah-stage .nw-controls {background:#eaebef;border-color:#bec1cd;color:#495366}
+.ah-stage .nw-controls-line kbd {border-color:#c6c5cf;color:#414c63}
+.ah-stage .nw-scene-tools {background:#fff8e8f2;border-color:#a5a5af}
+.ah-stage .nw-tool,.ah-stage .nw-help {color:#424e66}
+.ah-stage .nw-tool:hover,.ah-stage .nw-help:hover {background:#dcdfe7}
+.ah-stage.nw-expanded .nw-viewport {height:auto}
+.ah-mission {border-color:#c3c4d0;background:linear-gradient(105deg,#e6e6ee,#f8f6ef 87%)}
+.ah-mission .tinycap {color:#625c79}
+.ah-mission .nw-quest-crest {border-color:#bba979;background:#ded4b4;color:#70552a;box-shadow:inset 0 0 0 3px #f2e8ce}
+.ah-mission .nw-mission-info p {color:#53596b}
+.ah-mission .nw-goal,.ah-notes-visit {background:#3f506b}
+.ah-mission .nw-goal:hover,.ah-notes-visit:hover {background:#2e3d55}
+.ah-notebook {border-color:#c8c3ae;background:#f8f3e7}
+.ah-notebook .fi-ledger-icon {color:#80623c}
+.ah-notebook small {color:#665c4b}
+.ah-crew .nw-resident {border-color:#c6c6d0}
+.ah-crew .nw-resident:hover,.ah-crew .nw-resident[aria-current] {border-color:#9298b4;background:#f1f0f4}
+.ah-crew .nw-resident small,.ah-crew .nw-resident>svg {color:#5e6276}
+.ah-crew .nw-portrait,.ah-dialog .nw-portrait {background-image:url('assets/highlands-crew.jpg')}
+.ah-face-survey {background-position:left center}
+.ah-face-forge {background-position:center center}
+.ah-face-lift {background-position:right center}
+.ah-dialog {max-width:550px;max-height:min(90dvh,860px);border-color:#a9adbc}
+.ah-dialog::backdrop {background:#182436c4}
+.ah-dialog .nw-dialog-top {border-color:#bdc2d0;background:linear-gradient(115deg,#dce1ec,#f0edf0)}
+.ah-dialog .nw-dialog-top h2 {color:#33435d}
+.ah-dialog .nw-dialog-top .tinycap {color:#505875;font-size:.69rem}
+.ah-dialog .nw-book-mark {color:#645d76;background:#e4dfd7}
+.ah-dialog .nw-close {color:#3f4964;border-color:#b6b7c3}
+.ah-notebook:hover {background:#efecdf;border-color:#a9a087}
+.ah-notes {list-style:none;display:grid;padding:0;margin:0 0 12px}
+.ah-notes li {display:flex;gap:11px;position:relative;padding:6px 0 12px}
+.ah-notes li:not(:last-child)::after {content:"";position:absolute;top:32px;left:12px;bottom:-3px;border-left:1px dashed #bfb9ac}
+.ah-note-mark {display:grid;place-items:center;flex:none;width:25px;height:25px;border-radius:50%;background:#e9e7de;color:#6a6a72}
+.ah-recorded .ah-note-mark {background:#4a5d76;color:#fff3d4}
+.ah-notes h3 {margin:2px 0 4px;font:650 1.16rem/1.25 var(--serif);color:#38445b}
+.ah-notes small {font-size:.78rem;color:#625e71}
+.ah-notes strong {color:#51482e;font-size:.94rem}
+.ah-notes p,.ah-notes a {font-size:.89rem;line-height:1.48}
+.ah-notes p {margin:3px 0}
+.ah-notes a {color:#445578;text-decoration:underline}
+.ah-archive {margin:12px 0}
+.ah-archive summary {font-weight:650;cursor:pointer}
+.ah-archive .ah-notes {padding-top:8px}
+@media(max-width:600px) {
+  .ah-stage .nw-viewport {height:clamp(310px,84vw,420px)}
+  .ah-stage.nw-expanded .nw-viewport {height:auto}
+  .ah-crew .nw-resident {padding:9px 4px;gap:5px}
+  .ah-crew .nw-resident small {font-size:.76rem;line-height:1.22;display:block}
+  .ah-dialog .nw-dialog-top {padding:11px 45px 11px 14px}
+  .ah-dialog .nw-dialog-top .nw-portrait {width:48px;height:48px}
+}

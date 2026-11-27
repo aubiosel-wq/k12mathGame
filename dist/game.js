@@ -27,7 +27,8 @@
   const explorations = {
     1: {element:'numberwood', mount:window.mountNumberwood, back:'Return to the village', key:'numberwood', completion:'Village quest complete.'},
     2: {element:'measure-mesa', mount:window.mountMeasureMesa, back:'Return to the canyon', key:'mesa', completion:'Canyon milestone complete.'},
-    3: {element:'fraction-isles', mount:window.mountFractionIsles, back:'Return to the islands', key:'isles', completion:'Voyage entry recorded.'}
+    3: {element:'fraction-isles', mount:window.mountFractionIsles, back:'Return to the islands', key:'isles', completion:'Voyage entry recorded.', note:'In your voyage ledger'},
+    4: {element:'algebra-highlands', mount:window.mountAlgebraHighlands, back:'Return to the highlands', key:'highlands', completion:'Lift milestone complete.', note:'In your lift notebook'}
   };
   const lessons = [...(window.PRIMARY_LESSONS || []), ...(window.SECONDARY_LESSONS || [])];
   const byId = new Map(lessons.map(l => [l.id, l]));
@@ -205,8 +206,9 @@
     return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView() + nextCard(nextQuest()) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
   }
   function questRow(l) {
-    const voyageNote = l.realm === 3 && player.trailWins['isles:' + l.id] ? '<span class="dotsep">·</span>In your voyage ledger' : '';
-    return '<button class="quest-row" data-lesson="' + esc(l.id) + '"><span class="row-emblem">' + icon(player.complete[l.id] ? 'check' : getRealm(l).icon, 19) + '</span><div><strong>' + esc(l.title) + '</strong><span class="quest-objective">' + esc(l.concept) + '</span><small>' + esc(getRealm(l).name) + '<span class="dotsep">·</span>' + gradeName(l.grade) + voyageNote + '</small></div><span class="quest-state">' + (player.complete[l.id] ? 'Completed' : player.sessions[l.id] ? 'In progress' : '50 XP') + '</span>' + icon('right', 14) + '</button>';
+    const realm = explorations[l.realm];
+    const record = realm?.note && player.trailWins[realm.key + ':' + l.id] ? '<span class="dotsep">·</span>' + esc(realm.note) : '';
+    return '<button class="quest-row" data-lesson="' + esc(l.id) + '"><span class="row-emblem">' + icon(player.complete[l.id] ? 'check' : getRealm(l).icon, 19) + '</span><div><strong>' + esc(l.title) + '</strong><span class="quest-objective">' + esc(l.concept) + '</span><small>' + esc(getRealm(l).name) + '<span class="dotsep">·</span>' + gradeName(l.grade) + record + '</small></div><span class="quest-state">' + (player.complete[l.id] ? 'Completed' : player.sessions[l.id] ? 'In progress' : '50 XP') + '</span>' + icon('right', 14) + '</button>';
   }
   function renderList() {
     const target = $('#results');
