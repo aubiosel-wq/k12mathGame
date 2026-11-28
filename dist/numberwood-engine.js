@@ -215,7 +215,8 @@
     const art=options.art || window.NumberwoodArt;
     const mesa=options.theme==='mesa', isles=options.theme==='isles', highlands=options.theme==='highlands';
     const geometria=options.theme==='geometria';
-    const centeredCamera=mesa||isles||highlands||geometria;
+    const infinity=options.theme==='infinity';
+    const centeredCamera=mesa||isles||highlands||geometria||infinity;
     const ctx=canvas.getContext('2d',{alpha:false});
     if (!art || !ctx) throw new Error('The explorable realm needs a 2D canvas and its artwork.');
     const walkable=(x,z)=>x>=-LIMIT.x && x<=LIMIT.x && z>=-LIMIT.z && z<=LIMIT.z && art.isWalkable(x,z);
@@ -228,7 +229,7 @@
       return walkable(point.x,point.z) && (!mesa || graph.clear(spawn,point) || !!graph.route(spawn,point));
     }
     const player=canStandAt(saved)?saved:{...spawn};
-    let playerYaw=0, yaw=finite(initial.yaw,geometria ? .24 : highlands ? .10 : isles ? .28 : START_YAW), targetYaw=yaw;
+    let playerYaw=0, yaw=finite(initial.yaw,infinity ? .18 : geometria ? .24 : highlands ? .10 : isles ? .28 : START_YAW), targetYaw=yaw;
     let zoom=clamp(finite(initial.zoom,1),.75,2), targetZoom=zoom;
     let entities=options.entities || [], activeIds=new Set(entities.filter(e=>e.active).map(e=>e.id));
     const buildTerrain=()=>art.terrain().filter(f=>f.v?.length>=3).map(prepareFace);
@@ -474,7 +475,7 @@
       const pad=important?9:7,boxH=fontSize+9,r=boxH/2;
       const boxW=Math.ceil(ctx.measureText(text).width)+pad*2+(marked?12:0);
       const left=x-boxW/2, top=y-boxH;
-      ctx.fillStyle=geometria ? (important?'#22695c':'rgba(53,83,68,.94)') : highlands ? (important?'#364b67':'rgba(57,72,91,.94)') : isles ? (important?'#164c58':'rgba(30,66,78,.93)') :
+      ctx.fillStyle=infinity ? (important?'#59477a':'rgba(43,47,76,.96)') : geometria ? (important?'#22695c':'rgba(53,83,68,.94)') : highlands ? (important?'#364b67':'rgba(57,72,91,.94)') : isles ? (important?'#164c58':'rgba(30,66,78,.93)') :
         mesa ? (important?'#573b30':'rgba(69,47,43,.92)') : (important?'#2b4836':'rgba(44,62,47,.89)');
       ctx.strokeStyle=important?'#f1cf76':'rgba(255,246,208,.72)';
       ctx.lineWidth=important?1.6:.85;
@@ -565,11 +566,11 @@
         scale=Math.min(width/horizontalSpan,height/(mesaFrame.h+2.2))*zoom;
         tx=width*.5-(mesaFrame.x+cos*camX-sin*camZ)*scale;
         ty=height*.53-(mesaFrame.y+(sin*camX+cos*camZ)*SIN_PITCH)*scale;
-      } else if(isles||highlands||geometria) {
+      } else if(isles||highlands||geometria||infinity) {
         const horizontalSpan=width/height>1.45?38:Math.min(38,24+Math.max(0,width/height-.8)*12);
         scale=Math.min(width/horizontalSpan,height/(highlands?21.2:19.3))*zoom;
         tx=width*.5-(cos*camX-sin*camZ)*scale;
-        ty=height*(highlands?.65:geometria?.60:.57)-(sin*camX+cos*camZ)*SIN_PITCH*scale;
+        ty=height*(infinity?.63:highlands?.65:geometria?.60:.57)-(sin*camX+cos*camZ)*SIN_PITCH*scale;
       } else {
         scale=Math.min(height/22.8,Math.max(width/44.9,Math.min(width/23.0,height/27,15.0)))*zoom;
         tx=width*.5-(cos*camX-sin*camZ)*scale;
