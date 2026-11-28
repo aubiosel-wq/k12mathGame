@@ -50,6 +50,7 @@
   }
 
   window.mountFractionIsles = function mountFractionIsles(root,options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const find = selector => root.querySelector(selector);
     const stage = find('.fi-stage'), canvas = find('canvas'), dialog = find('dialog');
@@ -86,7 +87,7 @@
       art?.setProgress(status);
       if (scene && drawn !== status.completed) scene.refreshWorld();
       drawn = status.completed;
-      scene?.setActive(status.activeId);
+      scene?.setActive(relayStation?.id || status.activeId);
     }
     function moved(position) {
       lastPosition = position;
@@ -124,6 +125,7 @@
     function meet(id) {
       const person=byId.get(id);
       if (disposed || !person || document.querySelector('dialog[open]')) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       open(portrait(person)+'<div><small>'+person.place+'</small><h2 id="fi-dialog-heading">'+person.label+' <span>· '+person.role+'</span></h2></div>');
       voyage.station(id,body,{close:()=>dialog.close(), update:refresh, travel:destination=>{
         if (!byId.has(destination)) return;
@@ -183,7 +185,7 @@
         art, theme:'isles', spawn, initial:lastPosition, entities:crew, reducedMotion:options.reducedMotion,
         onNear:near, onMove:moved, onInteract:meet, onBlocked:blocked
       });
-      scene.setActive(status.activeId);
+      scene.setActive(relayStation?.id || status.activeId);
       moved(lastPosition);
     } catch (error) {
       console.error('Fraction Isles could not start the 3D view.',error);
@@ -229,11 +231,14 @@
       if (dialog.open) {nextVisit=null;dialog.close();}
       voyage=restore(data); refresh();
     });
-    return {destroy(){
-      events.abort(); clearTimeout(messageTimer);
-      if (dialog.open) dialog.close();
-      scene?.destroy(); disposed=true;
-      document.body.classList.remove('nw-no-scroll');
-    }};
+    return {
+      visitRelay() { if (relayStation) travel(relayStation.id); },
+      destroy(){
+        events.abort(); clearTimeout(messageTimer);
+        if (dialog.open) dialog.close();
+        scene?.destroy(); disposed=true;
+        document.body.classList.remove('nw-no-scroll');
+      }
+    };
   };
 })();

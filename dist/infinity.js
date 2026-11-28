@@ -30,7 +30,7 @@
       ${portrait(person)}<span><strong>${person.label}</strong><small>${person.place}</small></span>${icon('pin',16)}</button>`).join('');
     return `<header class="nw-header ir-header"><span class="ir-seal" aria-hidden="true">${icon('stars',31)}</span>
       <div><div class="eyebrow">Realm 06 · Probability</div><h1>Infinity Reach</h1>
-      <p class="sub">Test the chance of clear skies and plan a night at the observatory.</p></div>
+      <p class="sub" data-ir-intro>Test the chance of clear skies and plan a night at the observatory.</p></div>
       <a class="btn-outline nw-lessons" href="#realm/6/lessons">${icon('book',16)} Realm lessons</a></header>
       <section class="nw-stage ir-stage" aria-label="Explore the 3D observatory"><div class="nw-viewport">
       <canvas class="nw-canvas" tabindex="0" aria-label="Explore Infinity Reach. Use WASD or the arrow keys to walk. Press Space to talk to a nearby crew member.">Choose a crew card below to visit a character.</canvas>
@@ -67,6 +67,7 @@
   }
 
   window.mountInfinityReach = function mountInfinityReach(root, options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const find = selector => root.querySelector(selector);
     const canvas = find('canvas'), stage = find('.ir-stage'), dialog = find('dialog');
@@ -125,7 +126,16 @@
       if (!revealPending) return;
       revealPending = false;
       art?.beginNight?.();
-      scene?.setActive(state.activeId);
+      scene?.setActive(relayStation?.id || state.activeId);
+    }
+    function setRelayReward(reward) {
+      const names = {firefly:'Firefly', dragonfly:'Dragonfly'};
+      const venue = reward?.venue === 'gallery' ? 'gallery' : 'terrace';
+      const caption = reward && Object.hasOwn(names,reward.design)
+        ? `Your ${names[reward.design]} lantern lights the ${venue}. Each of its four panels holds ${reward.perPanel} glowstones.` : '';
+      find('[data-ir-intro]').textContent = caption || 'Test the chance of clear skies and plan a night at the observatory.';
+      art?.setRelayReward?.(caption ? reward : null);
+      scene?.refreshWorld();
     }
     function refresh() {
       const previous = state;
@@ -148,7 +158,7 @@
         scene?.refreshWorld();
       }
       geometry = key;
-      scene?.setActive(state.activeId);
+      scene?.setActive(relayStation?.id || state.activeId);
       if (!dialog.open) beginNight();
     }
     function showPlace(position) {
@@ -184,6 +194,7 @@
     function meet(id) {
       const person = people.get(id);
       if (dead || !person || document.querySelector('dialog[open]')) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       open(person.label,`${person.place} · ${person.role}`,portrait(person));
       window.mountInfinityEncounter(id,body,expedition,{close:()=>dialog.close(),update:refresh,travel:requestVisit});
     }
@@ -236,18 +247,20 @@
     refresh();
     try {
       art = window.createInfinityArt(state);
+      setRelayReward(options.relayReward);
       const position = read(positionKey);
       const initial = position && Number.isFinite(position.x) && Number.isFinite(position.z) && art.isWalkable(position.x,position.z) ? position : spawn;
       showPlace(initial);
       scene = window.mountMathlandsScene(canvas,{art,theme:'infinity',initial,spawn,entities:crew,
         reducedMotion:options.reducedMotion,onMove:moved,onNear:near,onInteract:meet,onBlocked:blocked});
-      scene.setActive(state.activeId);
+      scene.setActive(relayStation?.id || state.activeId);
     } catch (error) {
       console.error('The 3D observatory could not start.',error);
       scene?.destroy();
       scene = null;
       art = null;
       stage.hidden = true;
+      setRelayReward(options.relayReward);
       options.notify('Select a crew card to explore the observatory on this device.');
     }
     const actions = {
@@ -282,14 +295,18 @@
       if (event.key !== runKey && event.key !== null) return;
       if (JSON.stringify(read(runKey)) !== lastSave) syncFromStorage();
     });
-    return {destroy(){
-      dead = true;
-      events.abort();
-      clearEncounter();
-      clearTimeout(messageTimer);
-      if (dialog.open) dialog.close();
-      scene?.destroy();
-      document.body.classList.remove('nw-no-scroll');
-    }};
+    return {
+      visitRelay() { if (relayStation) visit(relayStation.id); },
+      setRelayReward,
+      destroy(){
+        dead = true;
+        events.abort();
+        clearEncounter();
+        clearTimeout(messageTimer);
+        if (dialog.open) dialog.close();
+        scene?.destroy();
+        document.body.classList.remove('nw-no-scroll');
+      }
+    };
   };
 })();

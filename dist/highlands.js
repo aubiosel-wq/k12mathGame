@@ -68,6 +68,7 @@
   }
 
   window.mountAlgebraHighlands = function mountAlgebraHighlands(root, options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const find = selector => root.querySelector(selector);
     const canvas = find('canvas'), stage = find('.ah-stage'), dialog = find('dialog');
@@ -119,7 +120,7 @@
         scene?.refreshWorld();
       }
       geometry = key;
-      scene?.setActive(state.activeId);
+      scene?.setActive(relayStation?.id || state.activeId);
     }
     function showPlace(position) {
       const nearby = crew.find(person=>Math.hypot(person.x-position.x,person.z-position.z)<4.5);
@@ -151,6 +152,7 @@
     function meet(id) {
       const person = people.get(id);
       if (!person || disposed || document.querySelector('dialog[open]')) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       open(person.label,`${person.place} · ${person.role}`,portrait(person));
       expedition.station(id,body,{close:()=>dialog.close(), update:refresh, travel:requestVisit});
     }
@@ -208,7 +210,7 @@
       showPlace(initial);
       scene = window.mountMathlandsScene(canvas,{art,theme:'highlands',initial,spawn,entities:crew,
         reducedMotion:options.reducedMotion,onMove:moved,onNear:near,onInteract:meet,onBlocked:blocked});
-      scene.setActive(state.activeId);
+      scene.setActive(relayStation?.id || state.activeId);
     } catch (error) {
       console.error('The 3D highlands could not start.',error);
       stage.hidden = true;
@@ -251,13 +253,16 @@
       refresh();
       if (!dialog.open && state.completed === state.total) art?.depart();
     });
-    return {destroy(){
-      events.abort();
-      clearTimeout(messageTimer);
-      if (dialog.open) dialog.close();
-      scene?.destroy();
-      disposed = true;
-      document.body.classList.remove('nw-no-scroll');
-    }};
+    return {
+      visitRelay() { if (relayStation) visit(relayStation.id); },
+      destroy(){
+        events.abort();
+        clearTimeout(messageTimer);
+        if (dialog.open) dialog.close();
+        scene?.destroy();
+        disposed = true;
+        document.body.classList.remove('nw-no-scroll');
+      }
+    };
   };
 })();

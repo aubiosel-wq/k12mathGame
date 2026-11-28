@@ -69,6 +69,7 @@
   }
 
   window.mountGeometria = function mountGeometria(root, options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const find = selector => root.querySelector(selector);
     const canvas = find('canvas'), stage = find('.geo-stage'), dialog = find('dialog');
@@ -135,7 +136,7 @@
         scene?.refreshWorld();
       }
       geometry = key;
-      scene?.setActive(nextStop);
+      scene?.setActive(relayStation?.id || nextStop);
       if (!dialog.open) revealTemple();
     }
     function revealTemple() {
@@ -143,7 +144,7 @@
       revealPending = false;
       art?.restoreTemple();
       // Repaint the newly installed stone even with motion turned off.
-      scene?.setActive(nextStop);
+      scene?.setActive(relayStation?.id || nextStop);
     }
     function showPlace(position) {
       const nearby = crew.find(person=>Math.hypot(person.x-position.x,person.z-position.z)<4.5);
@@ -178,6 +179,7 @@
     function meet(id) {
       const person = people.get(id);
       if (!person || disposed || document.querySelector('dialog[open]')) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       open(person.label,`${person.place} · ${person.role}`,portrait(person));
       expedition.station(id,body,{close:()=>dialog.close(), update:refresh, travel:requestVisit});
     }
@@ -238,7 +240,7 @@
       showPlace(initial);
       scene = window.mountMathlandsScene(canvas,{art,theme:'geometria',initial,spawn,entities:crew,
         reducedMotion:options.reducedMotion,onMove:moved,onNear:near,onInteract:meet,onBlocked:blocked});
-      scene.setActive(nextStop);
+      scene.setActive(relayStation?.id || nextStop);
     } catch (error) {
       console.error('The 3D temple valley could not start.',error);
       scene?.destroy();
@@ -282,14 +284,17 @@
       expedition = restore(saved);
       refresh();
     });
-    return {destroy(){
-      disposed = true;
-      events.abort();
-      clearWorkshopEvents();
-      clearTimeout(messageTimer);
-      if (dialog.open) dialog.close();
-      scene?.destroy();
-      document.body.classList.remove('nw-no-scroll');
-    }};
+    return {
+      visitRelay() { if (relayStation) visit(relayStation.id); },
+      destroy(){
+        disposed = true;
+        events.abort();
+        clearWorkshopEvents();
+        clearTimeout(messageTimer);
+        if (dialog.open) dialog.close();
+        scene?.destroy();
+        document.body.classList.remove('nw-no-scroll');
+      }
+    };
   };
 })();

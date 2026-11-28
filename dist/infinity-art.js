@@ -276,6 +276,44 @@
     m.turn(0,0,[[roofHeight+.025,.51],[3.08,.45],[3.33,.23],[3.76,.27]],['#53586b',brass,iron],8);
     for(const [a,b,r,c] of [[-.78,-.48,.19,iron],[-.55,.22,.30,brass],[.16,2.51,.33,iron],[1.07,1.16,.37,copper],[2.09,2.18,.37,brass],[2.41,3.51,.40,'#6695a4'],[3.40,3.59,.46,brassLight],[3.591,3.60,.366,'#30485c'],[3.601,3.606,.297,'#b4e3dc']])m.beam(at(a),at(b),r,c,10);
   }
+  // The four lantern panels unfold for display. Their world dimensions use
+  // a common scale for the rail length, calibrated height and perimeter cord.
+  function relayLantern(out,reward) {
+    if(!reward)return;
+    const gallery=reward.venue==='gallery', site=gallery?[4.95,-1.05]:[4.90,6.03];
+    const m=mesh(out,...site), scale=.107, width=3*reward.perPanel*scale, height=reward.height*scale;
+    const firefly=reward.design==='firefly', half=2*width, bottom=.43;
+    const positions=firefly?[[-.23,.28],[.12,.50],[-.03,.76]]:[[-.24,.29],[.22,.40],[-.18,.62],[.22,.76]];
+    m.box(0,0,0,half*2+.18,.14,.49,'#877775');
+    for(const i of [-1,1]) {
+      const x=i*(half-.10);
+      m.box(x,.11,0,.30,.17,.37,'#b6a18b');
+      m.box(x,.26,0,.15,.27,.17,brass);
+    }
+    for(let panel=0;panel<4;panel++){
+      const x0=(panel-2)*width, z0=panel%2?.18:0, z1=panel%2?0:.18;
+      const pt=(u,v,front=0)=>[x0+u*width,bottom+v*height,z0+(z1-z0)*u+front];
+      const corners=[pt(0,0),pt(1,0),pt(1,1),pt(0,1)];
+      m.poly(corners,panel%2?'#314459':'#3b5262',false);
+      // Paint the enamel first so the marks near its lower edge stay visible.
+      out.at(-1).order=-15000;
+      corners.forEach((a,i)=>m.beam(a,corners[(i+1)%4],.033,'#e2bc76',5));
+      const points=positions.map(([u,v])=>pt(.5+(panel%2?-u:u),v,.044));
+      points.slice(1).forEach((b,i)=>m.beam(points[i],b,.019,'#bc945e',4));
+      for(const [x,y,z] of points) {
+        const r=firefly?.125:.145;
+        m.poly([[x,y+r*1.35,z+.034],[x+r,y,z+.034],[x,y-r*1.35,z+.034],[x-r,y,z+.034]],'#ffc55f',false);
+        m.poly([[x,y+r*.68,z+.052],[x+r*.45,y,z+.052],[x,y-r*.47,z+.052],[x-r*.45,y,z+.052]],'#fff5ac',false);
+      }
+    }
+    if(gallery){
+      // A shallow weather hood shelters the folded screen along the entry arcade.
+      for(const x of [-half,half])m.box(x,0,-.19,.11,height+bottom+.27,.14,iron);
+      m.poly([[-half-.15,height+bottom+.28,-.34],[half+.15,height+bottom+.28,-.34],
+        [half+.15,height+bottom+.17,.40],[-half-.15,height+bottom+.17,.40]],'#728997');
+      m.box(0,height+bottom+.09,.40,half*2+.30,.085,.055,brass);
+    }
+  }
   function projection(out,mode,time) {
     const p=mesh(out,11.50,1.52);
     p.turn(0,0,[[0,.64],[.16,.64],[.23,.49],[.85,.43],[.95,.49],[1.02,.47]],['#8c8890',brass,'#637685',brass,iron],9);
@@ -416,7 +454,7 @@
     return !lamps.some(([u,v])=>Math.hypot(x-u,z-v)<.25);
   }
   window.createInfinityArt=function(initial) {
-    let tiles=[], lastSector=null, trials=[], mode=null;
+    let tiles=[], lastSector=null, trials=[], mode=null, relayReward=null;
     function setProgress(view={}) {
       tiles=Array.isArray(view.forecast?.tiles)?view.forecast.tiles:[];
       lastSector=view.lastSector;
@@ -428,6 +466,7 @@
       terrain(){
         const out=[];
         paths(out);forecastStand(out,tiles,lastSector);lab(out);trialBoard(out,trials);observatory(out,mode);
+        relayLantern(out,relayReward);
         return out;
       },
       scenery(time){
@@ -435,7 +474,8 @@
         anemometer(out,time);telescope(out,mode,time);projection(out,mode,time);
         return out;
       },
-      background,actor,isWalkable,setProgress,item:()=>[]
+      background,actor,isWalkable,setProgress,item:()=>[],
+      setRelayReward(reward){ relayReward=reward; }
     };
   };
 })();

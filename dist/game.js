@@ -39,7 +39,7 @@
   const getRealm = l => realms[l.realm - 1];
   const rankNames = ['Apprentice', 'Pathfinder', 'Trailblazer', 'Cartographer', 'Wayfinder', 'Atlas Keeper'];
   const pages = {
-    map: ['World Map', 'map'], journal: ['Quest Journal', 'book'], tree: ['Skill Tree', 'branch'], games: ['Trail Games', 'flag'], achievements: ['Achievements', 'trophy'], guide: ['Field Guide', 'guide']
+    map: ['World Map', 'map'], relay: ['The Starlight Relay', 'stars'], journal: ['Quest Journal', 'book'], tree: ['Skill Tree', 'branch'], games: ['Trail Games', 'flag'], achievements: ['Achievements', 'trophy'], guide: ['Field Guide', 'guide']
   };
   const key = 'mathlands-player-v1';
   const defaults = {
@@ -140,6 +140,7 @@
     }
     state.page = parts[0] || 'map';
     state.realmLessons = parts[2] === 'lessons';
+    state.relayRoute = state.page === 'realm' && parts[2] === 'relay';
     if (!pages[state.page] && !['lesson', 'realm', 'victory'].includes(state.page))
       state.page = 'map';
     if (['lesson', 'victory'].includes(state.page) && !byId.has(state.id))
@@ -182,10 +183,10 @@
     return '<button class="nav-item ' + (active === page ? 'active' : '') + '" ' + (active === page ? 'aria-current="page"' : '') + ' data-go="' + page + '">' + icon(i, 19) + label + '</button>';
   }
   function chrome() {
-    const parent = { lesson: 'journal', realm: 'map', victory: 'journal' }[state.page] || state.page;
+    const parent = { lesson: 'journal', realm: state.relayRoute ? 'relay' : 'map', victory: 'journal' }[state.page] || state.page;
     const name = ({ realm: realms[Number(state.id) - 1]?.name, lesson: 'Quest', victory: 'Quest complete' })[state.page] || pages[parent][0];
     const lvl = level();
-    $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') + '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name">' + rankNames[Math.min(lvl - 1, rankNames.length - 1)] + '</div></div></div><div class="rank-track"><i style="width:' + xp() % 250 / 2.5 + '%"></i></div><div class="rank-meta"><span>Level ' + lvl + '</span><span>' + xp() % 250 + ' / 250 XP</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
+    $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'relay', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') + '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name">' + rankNames[Math.min(lvl - 1, rankNames.length - 1)] + '</div></div></div><div class="rank-track"><i style="width:' + xp() % 250 / 2.5 + '%"></i></div><div class="rank-meta"><span>Level ' + lvl + '</span><span>' + xp() % 250 + ' / 250 XP</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
     $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
     document.title = 'Mathlands · ' + name;
   }
@@ -205,7 +206,7 @@
     return '<button class="realm-card" data-realm="' + (i + 1) + '"><div class="realm-art"><img src="assets/realm-' + (i + 1) + '.webp" alt="' + r.scene + '" loading="lazy"><span class="realm-no">' + icon(r.icon, 12) + 'Realm 0' + (i + 1) + '</span>' + mode + '</div><div class="realm-copy"><h3>' + r.name + '</h3><p>' + r.topic + '</p><div class="card-foot"><span>' + icon('flag', 13) + list.length + ' quests</span><span class="realm-grade">' + gradeRange(list) + '</span></div></div></button>';
   }
   function mapPage() {
-    return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView() + nextCard(nextQuest()) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
+    return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView() + window.RelayAtlas.card(relay.view()) + nextCard(nextQuest()) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
   }
   function questRow(l) {
     const realm = explorations[l.realm];
@@ -224,7 +225,7 @@
     return '<div class="filter-bar"><label class="searchbox">' + icon('search', 16) + '<input aria-label="Search quests" data-filter="search" type="search" placeholder="Search quests…" value="' + esc(state.search) + '"></label>' + (!isRealm ? '<label class="select-shell"><select data-filter="realm" aria-label="Filter by realm"><option value="all">All realms</option>' + realms.map((r, i) => '<option value="' + (i + 1) + '" ' + (String(i + 1) === state.realmFilter ? 'selected' : '') + '>' + r.name + '</option>').join('') + '</select>' + icon('down', 13) + '</label>' : '') + selectGrade() + '</div><div class="tabs" aria-label="Quest status">' + [['all', 'All quests'], ['active', 'In progress'], ['completed', 'Completed']].map(([s, t]) => '<button data-status="' + s + '" aria-pressed="' + (state.status === s) + '" class="' + (state.status === s ? 'active' : '') + '">' + t + '</button>').join('') + '</div><div id="results"></div>';
   }
   function journalPage() {
-    return heading('Expedition log', 'Quest Journal', 'Find a quest by concept, grade, or realm.') + filters(false);
+    return heading('Expedition log', 'Quest Journal', 'Find a quest by concept, grade, or realm.') + window.RelayAtlas.card(relay.view()) + filters(false);
   }
   function realmPage() {
     const id = Number(state.id), r = realms[id - 1];
@@ -342,26 +343,44 @@
     chime();
     notify(label + (fresh ? ' You earned 25 XP.' : ''));
   }
-  let activeRealm = null;
+  const relay = window.createStarlightRelay({
+    onComplete: realm => awardExpedition('starlight:'+realm, realm===6 ? 'Starlight Relay complete.' : 'Relay discovery recorded.'),
+    onStorageError: () => notify('This browser can keep your relay for this session only.')
+  });
+  const relayStops = ['miller','bench','ferry','forge','yard','dome'];
+  function relayReward(view) {
+    return view.setup ? {design:view.design,stones:view.evidence.stones,...view.setup} : null;
+  }
+  let activeRealm = null, activeRelay = null, unbindRelayPage = null;
   function render() {
+    unbindRelayPage?.(); unbindRelayPage = null;
+    activeRelay?.destroy(); activeRelay = null;
     activeRealm?.destroy();
     activeRealm = null;
     window.speechSynthesis?.cancel();
     decodeRoute();
+    relay.sync();
     chrome();
     document.body.classList.toggle('reduce-motion', !!player.motion);
     const views = {
-      games: gamesPage, map: mapPage, journal: journalPage, tree: treePage, achievements: badgesPage, guide: guidePage, realm: realmPage, lesson: lessonPage, victory: victoryPage
+      games: gamesPage, map: mapPage, relay: () => window.RelayAtlas.page(relay.view()), journal: journalPage, tree: treePage, achievements: badgesPage, guide: guidePage, realm: realmPage, lesson: lessonPage, victory: victoryPage
     };
     $('#main').innerHTML = views[state.page]();
+    if (state.page === 'relay') unbindRelayPage = window.RelayAtlas.bindPage($('#main'),relay);
     const realmRoot = $('[data-exploration]');
     if (realmRoot) {
-      const exploration = explorations[Number(state.id)];
+      const realm = Number(state.id), exploration = explorations[realm];
       activeRealm = exploration.mount(realmRoot, {
         grade: player.grade,
+        relayStation: state.relayRoute ? {id:relayStops[realm-1],onArrive:()=>activeRelay?.open()} : null,
+        relayReward: realm===6 ? relayReward(relay.view()) : null,
         reducedMotion: player.motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
         onComplete: id => awardExpedition(exploration.key + ':' + id, exploration.completion),
         notify
+      });
+      activeRelay = window.RelayAtlas.mountRealm(realmRoot,realm,relay,{
+        dedicated:state.relayRoute, visit:()=>activeRealm?.visitRelay(),
+        refreshReward:()=>{if(realm===6)activeRealm?.setRelayReward(relayReward(relay.view()));}
       });
     }
     if ($('#results'))
@@ -604,6 +623,13 @@
       }
       document.body.classList.remove('sidebar-open');
     }
+  });
+  window.addEventListener('storage', event => {
+    if ((event.key!==relay.key && event.key!==null) || !relay.sync()) return;
+    if (activeRelay) {
+      activeRelay.refresh({external:true});
+      if (Number(state.id)===6) activeRealm?.setRelayReward(relayReward(relay.view()));
+    } else if (['map','journal','relay'].includes(state.page)) render();
   });
   window.addEventListener('hashchange', () => {
     state.expanded = false;

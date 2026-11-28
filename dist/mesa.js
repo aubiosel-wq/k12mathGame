@@ -65,6 +65,7 @@
   }
 
   window.mountMeasureMesa = function mountMeasureMesa(root, options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const el = selector => root.querySelector(selector);
     const canvas = el('canvas'), stage = el('.ms-stage'), modal = el('dialog');
@@ -125,7 +126,7 @@
       const key = [snapshot.gap,snapshot.measured,snapshot.planks,cargoLayout].join('/');
       if (scene && geometry !== key) scene.refreshWorld();
       geometry = key;
-      scene?.setActive(snapshot.activeId);
+      scene?.setActive(relayStation?.id || snapshot.activeId);
     }
     function hideDialog() { if (modal.open) modal.close(); }
     function showDialog(station,title) {
@@ -145,6 +146,7 @@
     function stationReached(id) {
       const station = stationById.get(id);
       if (disposed || !station || document.querySelector('dialog[open]')) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       if (id === 'depot' && snapshot.planks < 3) {blocked(id);return;}
       showDialog(station);
       expedition.station(id,dialogBody,{close:hideDialog,update:refresh,carryToCamp(){
@@ -211,7 +213,7 @@
         art,theme:'mesa',spawn,initial,entities:stations,reducedMotion:options.reducedMotion,
         onNear:near,onMove:moved,onInteract:stationReached,onBlocked:blocked
       });
-      scene.setActive(snapshot.activeId);
+      scene.setActive(relayStation?.id || snapshot.activeId);
     } catch (error) {
       console.error('Measure Mesa scene could not start.',error);
       stage.hidden = true;
@@ -257,12 +259,15 @@
       try {data=JSON.parse(event.newValue);} catch {return;}
       hideDialog(); expedition=restore(data); refresh();
     });
-    return {destroy() {
-      events.abort();if(modal.open)modal.close();
-      scene?.destroy();disposed=true;
-      clearTimeout(messageTimer);clearTimeout(saveTimer);
-      if(lastPosition)save(positionKey,lastPosition);
-      document.body.classList.remove('nw-no-scroll');
-    }};
+    return {
+      visitRelay() { if (relayStation) travel(relayStation.id); },
+      destroy() {
+        events.abort();if(modal.open)modal.close();
+        scene?.destroy();disposed=true;
+        clearTimeout(messageTimer);clearTimeout(saveTimer);
+        if(lastPosition)save(positionKey,lastPosition);
+        document.body.classList.remove('nw-no-scroll');
+      }
+    };
   };
 })();

@@ -75,6 +75,7 @@
   };
 
   window.mountNumberwood = function mountNumberwood(root, options) {
+    const relayStation = options.relayStation;
     root.innerHTML = screen();
     const el = selector => root.querySelector(selector);
     const canvas = el('.nw-canvas'), stage = el('.nw-stage'), modal = el('.nw-dialog');
@@ -144,7 +145,7 @@
           '. '+quantity+' in your satchel" title="'+action+'">'+content+'</button>';
       }).join('');
       scene?.setEntities(view.entities);
-      scene?.setActive(view.nextTarget || view.activeId || null);
+      scene?.setActive(relayStation?.id || view.nextTarget || view.activeId || null);
       near(nearest);
     }
     function closeModal() {
@@ -162,6 +163,7 @@
       if (stopped || modal.open || document.querySelector('dialog[open]')) return;
       const target = view.entities.find(entity => entity.id === id);
       if (!target) return;
+      if (relayStation?.id === id) return relayStation.onArrive();
       const result = quests.interact(id);
       refresh();
       if (result?.dialog && target.type === 'npc') {
@@ -212,7 +214,7 @@
         entities: view.entities, initial: load(positionKey) || {x:0,z:5}, reducedMotion: options.reducedMotion,
         onNear: near, onMove: place, onInteract: interact
       });
-      scene.setActive(view.nextTarget || view.activeId || null);
+      scene.setActive(relayStation?.id || view.nextTarget || view.activeId || null);
     } catch (error) {
       // The destination controls also support browsers that cannot create a canvas.
       console.error('Numberwood scene could not start.', error);
@@ -269,15 +271,18 @@
       }
     });
     listen(window, 'pagehide', () => { if (lastPosition) save(positionKey, lastPosition); });
-    return {destroy() {
-      stopped = true;
-      abort.abort();
-      if (modal.open) modal.close();
-      document.body.classList.remove('nw-no-scroll');
-      clearTimeout(feedbackTimer);
-      clearTimeout(cameraTimer);
-      scene?.destroy();
-      if (lastPosition) save(positionKey, lastPosition);
-    }};
+    return {
+      visitRelay() { if (relayStation) travel(relayStation.id); },
+      destroy() {
+        stopped = true;
+        abort.abort();
+        if (modal.open) modal.close();
+        document.body.classList.remove('nw-no-scroll');
+        clearTimeout(feedbackTimer);
+        clearTimeout(cameraTimer);
+        scene?.destroy();
+        if (lastPosition) save(positionKey, lastPosition);
+      }
+    };
   };
 })();
