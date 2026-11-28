@@ -28,7 +28,8 @@
     1: {element:'numberwood', mount:window.mountNumberwood, back:'Return to the village', key:'numberwood', completion:'Village quest complete.'},
     2: {element:'measure-mesa', mount:window.mountMeasureMesa, back:'Return to the canyon', key:'mesa', completion:'Canyon milestone complete.'},
     3: {element:'fraction-isles', mount:window.mountFractionIsles, back:'Return to the islands', key:'isles', completion:'Voyage entry recorded.', note:'In your voyage ledger'},
-    4: {element:'algebra-highlands', mount:window.mountAlgebraHighlands, back:'Return to the highlands', key:'highlands', completion:'Lift milestone complete.', note:'In your lift notebook'}
+    4: {element:'algebra-highlands', mount:window.mountAlgebraHighlands, back:'Return to the highlands', key:'highlands', completion:'Lift milestone complete.', note:'In your lift notebook'},
+    5: {element:'geometria', mount:window.mountGeometria, back:'Return to the temple valley', key:'geometria', completion:'Restoration recorded.', note:'In your restoration journal'}
   };
   const lessons = [...(window.PRIMARY_LESSONS || []), ...(window.SECONDARY_LESSONS || [])];
   const byId = new Map(lessons.map(l => [l.id, l]));

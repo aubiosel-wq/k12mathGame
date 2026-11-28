@@ -1,0 +1,67 @@
+.gw {
+  --gw-ink:#233e44;
+  --gw-teal:#23686a;
+  --gw-paper:#faf6e9;
+  color:var(--gw-ink);
+  font-size:15px;
+  line-height:1.42;
+}
+.gw h3 { font-size:clamp(1.2rem,4vw,1.55rem); line-height:1.15; margin:.15rem 0 .55rem; color:var(--gw-ink); }
+.gw p { margin:.4rem 0 .75rem; }
+.gw .gw-eyebrow,.gw-receipt>span { color:#486664; font-size:.76rem; font-weight:750; letter-spacing:.04em; }
+.gw .gw-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:.4rem; min-height:42px;
+  border:1px solid #899f91; border-radius:9px; padding:.45rem .75rem;
+  background:#fffdf6; font:inherit; font-weight:650; line-height:1.22; color:var(--gw-ink); cursor:pointer;
+}
+.gw .gw-btn:hover:not(:disabled),.gw .gw-btn[aria-pressed="true"] { border-color:#267679; background:#d7ede1; }
+.gw .gw-btn[aria-pressed="true"] { box-shadow:inset 0 0 0 2px #267679; }
+.gw .gw-btn:focus-visible,.gw a:focus-visible,.gw summary:focus-visible { outline:3px solid #ba650c; outline-offset:2px; }
+.gw .gw-btn:disabled { opacity:.52; cursor:default; }
+.gw .gw-btn.gw-primary { background:#246466; color:#fffef0; border-color:#215457; }
+.gw .gw-btn.gw-primary:hover { background:#174f52; }
+.gw .gw-btn small { font-weight:450; font-size:.82rem; line-height:1.3; }
+.gw .gw-repairs,.gw .gw-pieces,.gw-fitting { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin:.7rem 0; }
+.gw-repairs .gw-btn { flex-direction:column; align-items:flex-start; text-align:left; }
+.gw .gw-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; margin:.6rem 0; }
+.gw-tiles .gw-btn { flex-direction:column; padding:.15rem; gap:0; }
+.gw-tile { width:clamp(30px,9vw,62px); height:auto; flex:none; }
+.gw-tile polygon { fill:#d0a461; stroke:#624c34; stroke-width:2.5; stroke-linejoin:round; }
+.gw-tile path { fill:none; stroke:#624c34; stroke-width:1.6; }
+.gw-triangle polygon { fill:#79b6a2; }
+.gw-rectangle polygon { fill:#d99277; }
+.gw-rhombus polygon { fill:#a3a1c5; }
+.gw .gw-spec { display:grid; gap:.25rem; padding:.65rem .8rem; border-left:3px solid #6b8d77; background:#ecf0df; margin:.6rem 0; }
+.gw .gw-saved { font-size:.84rem; font-weight:600; }
+.gw .gw-actions,.gw .gw-options,.gw .gw-turn,.gw .gw-orbit { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; margin:.5rem 0; }
+.gw-bench,.gw-plan { background:#edf1e8; border:1px solid #acbdaf; border-radius:10px; padding:.45rem; min-width:0; }
+.gw-model { display:grid; place-items:center; }
+.gw-model >svg { display:block; width:100%; height:clamp(108px,19vh,175px); }
+.gw-orbit { justify-content:center; }
+.gw .gw-orbit .gw-btn { min-height:36px; min-width:36px; padding:.15rem; }
+.gw-orbit span,.gw-turn span { font-size:.84rem; }
+.gw-count { display:block; text-align:center; font-size:.9rem; }
+.gw-pieces .gw-btn { justify-content:flex-start; text-align:left; padding:.35rem; }
+.gw-pieces .gw-tile { width:34px; }
+.gw-pieces .gw-btn span,.gw-plan figcaption { display:grid; }
+.gw .gw-plan { display:grid; align-content:center; text-align:center; margin:0; background:var(--gw-paper); }
+.gw-plan svg { display:block; width:100%; height:clamp(100px,15vh,135px); }
+.gw-opening { fill:#f4e4c0; stroke:#6d4b23; stroke-width:2.6; stroke-dasharray:3 2.5; }
+.gw-contact { fill:#52afa4; fill-opacity:.32; stroke:#267a74; stroke-width:1.35; }
+.gw-plan figcaption { font-size:.78rem; }
+.gw fieldset { padding:0; margin:.5rem 0; border:0; min-width:0; }
+.gw legend { font-weight:700; }
+.gw .gw-options { margin:.2rem 0; }
+.gw .gw-options .gw-btn { font-size:.86rem; padding:.45rem .6rem; }
+.gw details { border-top:1px solid #b9b9a6; margin-top:.7rem; padding:.45rem 0 0; }
+.gw summary,.gw a { color:#245f61; font-weight:650; cursor:pointer; }
+.gw .gw-feedback:not(:empty) { background:#fff2cf; border-left:3px solid #af883b; padding:.55rem .75rem; margin:.65rem 0 .15rem; }
+.gw .gw-feedback:empty { display:none; }
+.gw-receipt { border:1px solid #c6b078; border-radius:7px; padding:1rem; background:var(--gw-paper); }
+@media (max-width:460px) {
+  .gw { font-size:14px; }
+  .gw .gw-pieces { grid-template-columns:1fr; }
+  .gw-fitting { grid-template-columns:1.3fr 1fr; }
+  .gw .gw-fitting .gw-orbit { gap:.16rem; }
+  .gw .gw-fitting .gw-orbit span { flex-basis:100%; text-align:center; }
+}
