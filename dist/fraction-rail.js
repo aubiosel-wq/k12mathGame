@@ -3,8 +3,10 @@
   'use strict';
 
   const baseSkills = ['3-fractions', '3-equivalence', '4-equivalent'];
-  const arithmetic = typeof module==='object' && module.exports ? require('./fraction-arithmetic.js') : window.FractionArithmetic;
-  const skills = Object.freeze([...baseSkills, ...(arithmetic?.skills || [])]);
+  const commonJS = typeof module==='object' && module.exports;
+  const arithmetic = commonJS ? require('./fraction-arithmetic.js') : window.FractionArithmetic;
+  const scaling = commonJS ? require('./fraction-scaling.js') : window.FractionScaling;
+  const skills = Object.freeze([...baseSkills, ...(arithmetic?.skills || []), ...(scaling?.skills || [])]);
   const tasks = [
     {
       title: 'Carry a mark to the ferry',
@@ -69,6 +71,8 @@
   const goal = index => index === 0 ? [3, 4] : index === 1 ? [6, 8] : [9, 12, 'greater'];
   const transfer = (index, state) => tasks[index].transfers[state.transferIndex % tasks[index].transfers.length];
   const mathTask = id => arithmetic?.tasks[id];
+  const scalingTask = id => scaling?.tasks[id];
+  const splitOptions = [1,2,3,4,5,6];
   const isOperation = (value,index) => value.operation === (index===0?'add':'subtract');
   const operationName = index => index===0?'addition':'subtraction';
 
@@ -88,21 +92,26 @@
     return example.left[1]===parts && example.right[1]===parts ? example.left[0] : null;
   }
 
+  function scalingLimit(example,parts) {
+    if (example.operation==='share') return 1;
+    if (example.operation==='groups') return Math.floor(example.wholes*parts);
+    const [n,d]=example.amount;
+    return Math.min(24,Math.floor(example.wholes*parts*d/n));
+  }
+
   function createState(skillId, saved) {
     const index = skills.indexOf(skillId);
     if (index < 0) return null;
     const raw = saved?.version === 1 ? saved : {};
-    const task = mathTask(skillId);
+    const arithmeticLesson = mathTask(skillId);
+    const scalingLesson = scalingTask(skillId);
     const practiceIndex = raw.practiceIndex===1?1:0;
-    const example = task?.examples[practiceIndex];
-    const options = example ? commonOptions(example) : partOptions[index];
-    const defaultParts = example ? example.left[1] : options[0];
+    const example = (arithmeticLesson || scalingLesson)?.examples[practiceIndex];
+    const options = arithmeticLesson ? commonOptions(example) : scalingLesson ? splitOptions : partOptions[index];
+    const defaultParts = arithmeticLesson ? example.left[1] : options[0];
     const parts = options.includes(raw.parts) ? raw.parts : defaultParts;
-    const marked = example ? (isNumber(raw.marked) ? bounded(raw.marked,0,example.wholes*parts) : startingMark(example,parts)) :
-      index===0 && isNumber(raw.marked) ? bounded(raw.marked,0,parts) : 0;
-    const operationEvidence = [0,1].map(index => [1,2].includes(raw.operationEvidence?.[index]) ? raw.operationEvidence[index] : 0);
-    const transferRounds = [0,1].map(index =>
-      Number.isSafeInteger(raw.transferRounds?.[index]) && raw.transferRounds[index]>=0 ? raw.transferRounds[index] : 0);
+    const limit = arithmeticLesson ? example.wholes*parts : scalingLesson ? scalingLimit(example,parts) : index===0 ? parts : 0;
+    const marked = isNumber(raw.marked) ? bounded(raw.marked,0,limit) : arithmeticLesson ? startingMark(example,parts) : 0;
     return {
       version: 1,
       phase: phases.includes(raw.phase) ? raw.phase : 'practice',
@@ -123,11 +132,13 @@
       independent: raw.independent === true,
       feedback: typeof raw.feedback === 'string' ? raw.feedback.slice(0, 360) : '',
       error: raw.error === true,
-      ...(example ? {
-        practiceIndex,
+      ...(example ? {practiceIndex} : {}),
+      ...(arithmeticLesson ? {
         renamedLeft:fieldValue(raw.renamedLeft), renamedRight:fieldValue(raw.renamedRight),
         transferOperation:raw.transferOperation===1?1:0,
-        operationEvidence, transferRounds
+        operationEvidence:[0,1].map(op => [1,2].includes(raw.operationEvidence?.[op]) ? raw.operationEvidence[op] : 0),
+        transferRounds:[0,1].map(op =>
+          Number.isSafeInteger(raw.transferRounds?.[op]) && raw.transferRounds[op]>=0 ? raw.transferRounds[op] : 0)
       } : {})
     };
   }
@@ -164,14 +175,18 @@
     })[issue];
   }
 
+  function resetTransfer(state,fresh) {
+    state.phase='transfer';
+    state.attempts=0;
+    state.aided=!fresh;
+    state.numerator=state.denominator=state.comparison=state.feedback='';
+    state.error=false;
+  }
+
   function startArithmeticTransfer(task,state,index,advance) {
     if (advance) state.transferRounds[index]++;
     state.transferOperation=index;
-    state.phase='transfer';
-    state.attempts=0;
-    state.aided=!arithmeticProblem(task,state).fresh;
-    state.numerator=state.denominator=state.feedback='';
-    state.error=false;
+    resetTransfer(state,arithmeticProblem(task,state).fresh);
   }
 
   function checkArithmeticTransfer(task,state) {
@@ -274,6 +289,121 @@
     return {state,focus,evidence,completion};
   }
 
+  function scalingGoal(example) {
+    const [n,d]=example.amount;
+    if (example.factor) {
+      const [factorTop,factorBottom]=example.factor;
+      return {parts:factorBottom,marked:factorTop,numerator:n*factorTop,denominator:d*factorBottom};
+    }
+    const [divisorTop,divisorBottom]=example.divisor;
+    const numerator=n*divisorBottom, denominator=d*divisorTop;
+    const groups=example.operation==='groups';
+    return {
+      parts:groups?divisorBottom:divisorTop,
+      marked:groups?numerator/denominator:1,
+      numerator,denominator,wholeAnswer:groups
+    };
+  }
+
+  function scalingPracticeCheck(example,state) {
+    const goal=scalingGoal(example);
+    if (state.parts!==goal.parts) {
+      if (example.factor) return 'Split the starting length into '+goal.parts+' equal parts. The denominator of the scale factor names how many parts to make.';
+      return example.operation==='share' ?
+        'Make '+goal.parts+' equal shares. Each person gets part of the starting length.' :
+        'Make '+goal.parts+' equal cuts per whole rail. Each piece must have the length named by the divisor.';
+    }
+    if (state.marked!==goal.marked) {
+      if (example.factor) return 'Include '+goal.marked+' parts of the starting length. Follow the mark along the same number line.';
+      return example.operation==='share' ? 'Mark one equal share to see what a single person gets.' :
+        'Keep packing one equal piece until the entire starting length is used.';
+    }
+    if (!checksScalingAnswer(goal,state)) {
+      return goal.wholeAnswer ?
+        'Count how many equal pieces have been packed. This answer is a count of pieces.' :
+        'Read the marked length as a fraction of the full lantern rail. The result uses the same whole as the starting mark.';
+    }
+    return '';
+  }
+
+  function checksScalingAnswer(problem,state) {
+    const denominator=problem.wholeAnswer?1:Number(state.denominator);
+    return state.numerator!=='' && denominator>0 &&
+      Number(state.numerator)*problem.denominator===denominator*problem.numerator;
+  }
+
+  function scalingProblem(task,state) {
+    const index=state.transferIndex;
+    const fresh=task.transfers[index] || task.reserveTransfer?.(index-task.transfers.length);
+    return {problem:fresh || task.transfers[index%task.transfers.length],fresh:!!fresh};
+  }
+
+  function transitionScaling(skillId,task,state,action) {
+    const example=task.examples[state.practiceIndex];
+    const practice=isPractice(state);
+    let focus=null, evidence, completion;
+    if (practice && action.type==='parts' && splitOptions.includes(action.value) && state.parts!==action.value) {
+      state.parts=action.value;
+      state.marked=0;
+      state.feedback='';
+      state.error=false;
+    } else if (practice && action.type==='move-unit' && [-1,1].includes(action.value)) {
+      state.marked=bounded(state.marked+action.value,0,scalingLimit(example,state.parts));
+      state.feedback='';
+      state.error=false;
+    } else if ((practice || state.phase==='transfer') && action.type==='field' &&
+      ['numerator','denominator'].includes(action.field)) {
+      state[action.field]=fieldValue(action.value);
+    } else if (practice && action.type==='submit') {
+      const message=scalingPracticeCheck(example,state);
+      state.phase=message?'repair':'ready';
+      state.feedback=message || (example.operation==='groups' ?
+        'You packed the whole starting length into '+state.numerator+' equal pieces.' :
+        'The mark shows '+state.numerator+'/'+state.denominator+' of the same whole rail.');
+      state.error=!!message;
+      focus='feedback';
+      if (!message && state.practiceIndex===1) evidence={status:'practiced'};
+    } else if (state.phase==='ready' && state.practiceIndex===0 && action.type==='continue-practice') {
+      return {state:createState(skillId,{version:1,practiceIndex:1}),focus:'prompt'};
+    } else if ((state.phase==='ready' && state.practiceIndex===1 && action.type==='begin-transfer') ||
+      (action.type==='another-transfer' && (state.phase==='complete' ||
+        (state.phase==='transfer' && (state.aided || state.attempts>0))))) {
+      if (action.type==='another-transfer') state.transferIndex++;
+      resetTransfer(state,scalingProblem(task,state).fresh);
+      focus='prompt';
+    } else if (state.phase==='transfer' && action.type==='hint') {
+      state.aided=true;
+      state.feedback=task.hint;
+      state.error=false;
+      focus='feedback';
+    } else if (state.phase==='transfer' && action.type==='submit') {
+      const {problem}=scalingProblem(task,state);
+      focus='feedback';
+      if (!state.numerator || (!problem.wholeAnswer && Number(state.denominator)<1)) {
+        state.feedback='Enter your answer before checking.';
+        state.error=true;
+        return {state,focus};
+      }
+      state.attempts=Math.min(24,state.attempts+1);
+      state.error=!checksScalingAnswer(problem,state);
+      if (state.error) {
+        state.feedback='Check the amount and how it was scaled or shared. Try again for practice or choose a fresh problem.';
+      } else {
+        const independent=!state.aided && state.attempts===1;
+        state.phase='complete';
+        completion=!state.completed;
+        state.completed=true;
+        const result = problem.wholeAnswer ? problem.numerator : problem.numerator+'/'+problem.denominator;
+        state.feedback='Correct. The result is '+result+'. ' + (independent ? 'You solved this problem on your own.' :
+          'Try a fresh problem to show what you can do on your own.');
+        if (independent && !state.independent)
+          evidence={status:'independently-demonstrated',correct:true,aided:false,attempts:1};
+        state.independent ||= independent;
+      }
+    }
+    return {state,focus,evidence,completion};
+  }
+
   function diagnosePractice(index, state) {
     const [n, d, comparison] = goal(index);
     if (state.reference !== 'full') return 'reference';
@@ -310,6 +440,8 @@
     if (!state) return {state};
     const arithmeticTask = mathTask(skillId);
     if (arithmeticTask) return transitionArithmetic(skillId,arithmeticTask,state,action);
+    const scalingLesson = scalingTask(skillId);
+    if (scalingLesson) return transitionScaling(skillId,scalingLesson,state,action);
     const practice = isPractice(state);
     const working = practice || state.phase === 'transfer';
     let focus = null;
@@ -568,18 +700,64 @@
       (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
   }
 
+  function scalingAnswer(state,wholeAnswer) {
+    return wholeAnswer ? '<div class="fr-answer">'+field(state,'numerator','Number of pieces',0)+'</div>' :
+      fractionAnswer(state,null,false);
+  }
+
+  function scalingPracticePage(example,task,state,diagram) {
+    const groups=example.operation==='groups', shares=example.operation==='share';
+    const splitLabel=groups?'Pieces per whole':shares?'Number of shares':'Parts in the starting length';
+    const markLabel=groups?'Pack one piece':shares?'Mark one share':'Include one part';
+    const removeLabel=groups?'Unpack one piece':shares?'Clear share mark':'Remove one part';
+    return '<h2 data-fr-focus="prompt" tabindex="-1">'+escape(example.title)+'</h2><p>'+escape(example.story)+
+      '</p><p>'+escape(example.direction)+'</p><label class="fr-common">'+splitLabel+'<select data-fr-select="parts">'+
+      splitOptions.map(parts=>'<option value="'+parts+'"'+selected(state.parts,parts)+'>'+parts+'</option>').join('')+
+      '</select></label>'+diagram+
+      '<div class="fr-step">'+control('move-unit',markLabel,1)+control('move-unit',removeLabel,-1)+'</div>'+
+      '<p class="fr-rule">'+escape(task.rule)+'</p>'+feedback(state)+
+      '<form data-fr-form="answer">'+scalingAnswer(state,groups)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
+  }
+
+  function scalingPage(task,state,whole,review) {
+    if (state.phase==='complete') {
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Transfer complete</h2>'+feedback(state)+
+        control('another-transfer','Try a new problem');
+    }
+    if (state.phase==='transfer') {
+      const {problem,fresh}=scalingProblem(task,state);
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Try on your own</h2><p>'+escape(problem.question)+'</p>'+
+        (!fresh?'<p>These problems are now available for practice.</p>':'')+
+        '<form data-fr-form="answer">'+scalingAnswer(state,problem.wholeAnswer)+
+        '<button type="submit" class="fr-primary">Check my answer</button></form>'+feedback(state)+
+        '<div class="fr-step">'+control('hint','Get a hint')+
+        (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
+    }
+    const example=task.examples[state.practiceIndex];
+    const diagram=scaling.renderPractice(example,{whole,parts:state.parts,marked:state.marked},renderModel);
+    if (state.phase==='ready') {
+      const proceed=state.practiceIndex===0?control('continue-practice',escape(task.nextPractice)):
+        review?'':control('begin-transfer','Try on your own');
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Your rail is ready</h2>'+diagram+feedback(state)+proceed;
+    }
+    return scalingPracticePage(example,task,state,diagram);
+  }
+
   function mount(element,{skillId,state:saved,onState,onEvidence,onComplete,whole=48,mode='lesson'}={}) {
     const index = skills.indexOf(skillId);
     if (index < 0) return {destroy(){}};
     if (!Number.isFinite(whole) || whole<=0) whole=48;
     const review = mode==='review';
     const task = mathTask(skillId);
+    const scaleLesson = scalingTask(skillId);
     let state = createState(skillId,review?null:saved);
     const controller = new AbortController();
     function draw() {
       let content;
       if (task) {
         content=arithmeticPage(task,state,whole,review);
+      } else if (scaleLesson) {
+        content=scalingPage(scaleLesson,state,whole,review);
       } else if (state.phase==='ready') {
         content = '<h2 data-fr-focus="prompt" tabindex="-1">Your rail is ready</h2>'+
           railWorkspace(index,state,whole,true)+

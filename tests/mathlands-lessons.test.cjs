@@ -57,15 +57,18 @@ function visit(hash, player) {
 
 test('legacy lesson and expedition XP are displayed without inventing fraction evidence', () => {
   const player = {
-    complete: { '3-fractions': 100, '3-equivalence': 200, '4-fraction-sum': 210, '5-fraction-add': 220 },
+    complete: {
+      '3-fractions': 100, '3-equivalence': 200, '4-fraction-sum': 210, '5-fraction-add': 220,
+      '5-fraction-product': 230, '5-fraction-divide': 240
+    },
     trailWins: { 'starlight:1': 300, 'starlight:2': 400 }
   };
   const tree = visit('#tree/3-equivalence', player);
-  assert.match(tree.element('#topbar').innerHTML, /250 XP/);
+  assert.match(tree.element('#topbar').innerHTML, /350 XP/);
   const html = tree.element('#main').innerHTML;
   assert.match(html, /Fraction lesson evidence/);
   assert.match(html, /href="#tree\/3-equivalence" aria-current="page"/);
-  assert.equal((html.match(/data-evidence="none"/g) || []).length, 5);
+  assert.equal((html.match(/data-evidence="none"/g) || []).length, 7);
   assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
 });
 

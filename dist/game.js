@@ -358,7 +358,7 @@
     const levels = {
       introduced: ['Introduced', 'Opened the model.'],
       practiced: ['Practiced', 'Solved a guided model or worked through a correction.'],
-      'independently-demonstrated': ['Independently demonstrated', 'Solved fresh transfer problems on the first try without help. Addition and subtraction each need an unaided answer.']
+      'independently-demonstrated': ['Independently demonstrated', 'Solved a fresh problem on the first try without help. The addition and subtraction lessons require one unaided answer for each operation.']
     };
     const records = fractionEvidence.view();
     return '<section class="fraction-evidence" aria-labelledby="fraction-evidence-title">' +

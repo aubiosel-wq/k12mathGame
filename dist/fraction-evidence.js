@@ -2,7 +2,10 @@
   'use strict';
 
   const key = 'mathlands-fraction-evidence-v1';
-  const skillIds = Object.freeze(['3-fractions', '3-equivalence', '4-equivalent', '4-fraction-sum', '5-fraction-add']);
+  const skillIds = Object.freeze([
+    '3-fractions', '3-equivalence', '4-equivalent',
+    '4-fraction-sum', '5-fraction-add', '5-fraction-product', '5-fraction-divide'
+  ]);
   const levels = [null, 'introduced', 'practiced', 'independently-demonstrated'];
 
   window.FRACTION_SKILL_IDS = skillIds;

@@ -7,7 +7,8 @@ const independent = { correct: true, aided: false, attempts: 1 };
 
 test('records only explicit fraction skills and retains the strongest evidence', () => {
   assert.deepEqual(snapshot(FRACTION_SKILL_IDS), [
-    '3-fractions', '3-equivalence', '4-equivalent', '4-fraction-sum', '5-fraction-add'
+    '3-fractions', '3-equivalence', '4-equivalent', '4-fraction-sum', '5-fraction-add',
+    '5-fraction-product', '5-fraction-divide'
   ]);
   const storage = memoryStorage();
   const changes = [];
@@ -68,25 +69,29 @@ test('reopened skill views observe newer evidence without overwriting other skil
   });
 });
 
-test('version-one evidence keeps existing skill states as new arithmetic skills are added', () => {
+test('version-one evidence keeps existing skill states as scaling and sharing are added', () => {
   const storage = memoryStorage();
   storage.setItem('mathlands-fraction-evidence-v1', JSON.stringify({
-    '3-fractions': 'independently-demonstrated',
-    '3-equivalence': 'practiced',
-    '4-equivalent': 'introduced'
-  }));
-  const evidence = createFractionEvidence({ storage });
-  assert.equal(evidence.get('4-fraction-sum'), null);
-  assert.equal(evidence.get('5-fraction-add'), null);
-  evidence.record('4-fraction-sum', 'practiced');
-  assert.equal(evidence.completeTransfer('5-fraction-add', { ...independent, aided: true }), false);
-  assert.equal(evidence.completeTransfer('5-fraction-add', independent), true);
-  assert.equal(evidence.completeTransfer('5-fraction-add', independent), false);
-  assert.deepEqual(snapshot(createFractionEvidence({ storage }).view()), {
     '3-fractions': 'independently-demonstrated',
     '3-equivalence': 'practiced',
     '4-equivalent': 'introduced',
     '4-fraction-sum': 'practiced',
     '5-fraction-add': 'independently-demonstrated'
+  }));
+  const evidence = createFractionEvidence({ storage });
+  assert.equal(evidence.get('5-fraction-product'), null);
+  assert.equal(evidence.get('5-fraction-divide'), null);
+  evidence.record('5-fraction-product', 'practiced');
+  assert.equal(evidence.completeTransfer('5-fraction-divide', { ...independent, aided: true }), false);
+  assert.equal(evidence.completeTransfer('5-fraction-divide', independent), true);
+  assert.equal(evidence.completeTransfer('5-fraction-divide', independent), false);
+  assert.deepEqual(snapshot(createFractionEvidence({ storage }).view()), {
+    '3-fractions': 'independently-demonstrated',
+    '3-equivalence': 'practiced',
+    '4-equivalent': 'introduced',
+    '4-fraction-sum': 'practiced',
+    '5-fraction-add': 'independently-demonstrated',
+    '5-fraction-product': 'practiced',
+    '5-fraction-divide': 'independently-demonstrated'
   });
 });
