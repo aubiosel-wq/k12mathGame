@@ -1458,6 +1458,99 @@ h3 {
   margin-top:12px;
 }
 
+.fraction-sequence ol,
+.fraction-evidence-path,
+.fraction-evidence-key {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  padding: 0;
+  margin: 0;
+}
+
+.fraction-sequence ol,
+.fraction-evidence-path {
+  list-style: none;
+}
+
+.fraction-sequence {
+  margin-bottom: 1rem;
+}
+
+.fraction-sequence li > *,
+.fraction-evidence-path li {
+  display: block;
+  padding: .65rem .85rem;
+  border: 1px solid #d8dfd1;
+  border-radius: .45rem;
+  color: #20443a;
+  background: #f7f8f1;
+}
+
+.fraction-sequence [aria-current="step"] {
+  font-weight: 700;
+  color: #fff;
+  background: #235146;
+  border-color: #235146;
+}
+
+.fraction-evidence {
+  margin: 1.25rem 0;
+}
+
+.fraction-evidence h2 {
+  margin: 0 0 .65rem;
+}
+
+.fraction-evidence-state {
+  display: block;
+  margin-top: .2rem;
+  font-size: .875rem;
+  color: #495c52;
+}
+
+.fraction-evidence-state[data-evidence="independently-demonstrated"] {
+  color: #155242;
+  font-weight: 700;
+}
+
+.fraction-evidence-key {
+  margin-top: .9rem;
+  padding-bottom: .5rem;
+  font-size: .875rem;
+}
+
+.fraction-evidence-key dt {
+  font-weight: 700;
+}
+
+.fraction-evidence-key dd {
+  margin: .15rem 0 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .fraction-sequence ol,
+  .fraction-evidence-path,
+  .fraction-evidence-key {
+    grid-template-columns: 1fr;
+  }
+
+  .fraction-paper {
+    padding-inline: .875rem;
+  }
+}
+
 .tree-empty {
   color:#74806c;
   font-size:.8rem;

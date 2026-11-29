@@ -1,0 +1,249 @@
+.fr-workshop,.fr-board {
+  --fr-ink:#263c35;
+  --fr-secondary:#485a50;
+  --fr-brand:#235d50;
+  --fr-focus:#146e61;
+  --fr-tan:#e6ceb0;
+  --fr-cut:#665640;
+  --fr-mark:#80bdad;
+  --fr-pin:#28574d;
+  --fr-frame:#cbd9cd;
+  --fr-paper:#f7fbf6;
+}
+.fr-workshop {
+  display:grid;
+  gap:.95rem;
+  min-width:0;
+  color:var(--fr-ink);
+}
+.fr-workshop h2,.fr-workshop p,.fr-board p { margin:0 }
+.fr-workshop h2 { font-size:clamp(1.45rem,5vw,2rem); line-height:1.15 }
+.fr-workshop p,.fr-board { font-size:1rem; line-height:1.45 }
+.fr-workshop p { max-width:66ch }
+.fr-workshop :is(button,select,input) { font:inherit }
+.fr-workshop label {
+  display:grid;
+  gap:.25rem;
+  align-content:start;
+  font-weight:650;
+  min-width:0;
+}
+.fr-workshop :is(input,select) {
+  width:100%;
+  min-height:2.75rem;
+  padding:.5rem .6rem;
+  border:1px solid #9aac9f;
+  border-radius:.5rem;
+  background:#fff;
+  color:var(--fr-ink);
+}
+.fr-workshop select { max-width:100%; text-overflow:ellipsis }
+.fr-workshop :is(button,select,input):focus-visible {
+  outline:3px solid var(--fr-focus);
+  outline-offset:3px;
+}
+.fr-workshop h2:focus,.fr-feedback:focus {
+  outline:2px solid var(--fr-focus);
+  outline-offset:4px;
+}
+.fr-workshop fieldset {
+  min-inline-size:0;
+  margin:0;
+  padding:0;
+  border:0;
+}
+.fr-workshop legend { margin:0 0 .4rem; padding:0; font-weight:650 }
+.fr-controls {
+  display:grid;
+  gap:.8rem;
+  align-items:start;
+}
+.fr-controls>label { justify-self:start; max-width:100% }
+.fr-choice,.fr-step { display:flex; gap:.45rem; align-items:center; flex-wrap:wrap }
+.fr-button,.fr-primary {
+  min-height:2.75rem;
+  width:fit-content;
+  max-width:100%;
+  padding:.45rem .75rem;
+  background:#fff;
+  color:var(--fr-ink);
+  border:1px solid #9aac9f;
+  border-radius:.55rem;
+  font-weight:700!important;
+  text-align:left;
+  cursor:pointer;
+}
+.fr-button:hover,.fr-button[aria-pressed="true"] {
+  background:#e2f1e7;
+  border-color:#4c8a75;
+}
+.fr-primary {
+  color:#fff;
+  background:var(--fr-brand);
+  border-color:var(--fr-brand);
+}
+.fr-primary:hover { background:#1b4c40 }
+.fr-board {
+  margin:0;
+  padding:.8rem 1rem .7rem;
+  min-width:0;
+  background:var(--fr-paper);
+  color:var(--fr-ink);
+  border:1px solid var(--fr-frame);
+  border-radius:.7rem;
+}
+.fr-board figcaption {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:.4rem .8rem;
+  min-width:0;
+}
+.fr-notation {
+  padding:.15rem .55rem;
+  background:#deede1;
+  color:#235045;
+  border-radius:.4rem;
+  font-size:1.1rem;
+  font-variant-numeric:tabular-nums;
+}
+.fr-scale { margin:1rem .7rem .35rem; min-width:0 }
+.fr-rail {
+  position:relative;
+  isolation:isolate;
+  height:1.75rem;
+  border-radius:3px;
+  background:repeating-linear-gradient(10deg,#efdebf 0 4px,#e9d2b1 6px 8px);
+  box-shadow:inset 0 0 0 1px #9f8a6c;
+}
+.fr-shade {
+  position:absolute;
+  inset:0 auto 0 0;
+  width:var(--marked);
+  background:var(--fr-mark);
+  border-radius:3px 0 0 3px;
+  box-shadow:inset 0 0 0 1px #6da696;
+}
+.fr-cut,.fr-pin,.fr-tick,.fr-needle {
+  position:absolute;
+  left:var(--place);
+  width:1px;
+  pointer-events:none;
+}
+.fr-cut { inset-block:0; background:var(--fr-cut) }
+.fr-pin {
+  inset-block:-.23rem 0;
+  left:var(--marked);
+  z-index:1;
+  width:2px;
+  background:var(--fr-pin);
+}
+.fr-pin::before {
+  content:"";
+  position:absolute;
+  top:-.11rem;
+  left:-.2rem;
+  width:.5rem;
+  height:.5rem;
+  border-radius:50%;
+  background:var(--fr-pin);
+}
+.fr-line { position:relative; height:2.9rem }
+.fr-axis {
+  position:absolute;
+  inset:.9rem 0 auto;
+  height:2px;
+  background:#64766b;
+}
+.fr-tick { top:.6rem; height:.63rem; background:#64766b }
+.fr-needle {
+  left:var(--marked);
+  top:.66rem;
+  border:2px solid #f7fbf6;
+  border-radius:50%;
+  outline:1px solid var(--fr-pin);
+  background:var(--fr-pin);
+  width:.55rem;
+  height:.55rem;
+  transform:translateX(-50%);
+}
+.fr-zero,.fr-one {
+  position:absolute;
+  top:1.29rem;
+  left:0;
+  transform:translateX(-50%);
+  line-height:1.1;
+  color:var(--fr-secondary);
+  font-weight:650;
+}
+.fr-one { left:100% }
+.fr-line-button {
+  position:absolute;
+  top:.07rem;
+  left:var(--place);
+  transform:translateX(-50%);
+  width:clamp(1.9rem,8.25vw,2.75rem);
+  height:2.75rem;
+  border:1px solid transparent;
+  border-radius:.38rem;
+  padding:.9rem 0 0;
+  color:#385248;
+  background:transparent;
+  text-align:center;
+  cursor:pointer;
+}
+.fr-line-button::before {
+  content:"";
+  position:absolute;
+  width:1px;
+  height:.62rem;
+  left:50%;
+  top:.5rem;
+  background:#556d5f;
+}
+.fr-line-button:hover,.fr-line-button[aria-pressed="true"] { border-color:#4c8a75; background:#d8ebe066 }
+.fr-spare {
+  width:50%;
+  padding:.18rem .2rem;
+  text-align:center;
+  color:#7d3a22;
+  border-bottom:2px solid #ab694f;
+  border-inline:1px solid #ab694f;
+  font-size:.9rem;
+}
+.fr-mark-caption { color:var(--fr-secondary); font-weight:600 }
+.fr-workshop .fr-rule {
+  border-left:3px solid #85a996;
+  border-radius:0 .4rem .4rem 0;
+  background:#edf5ee;
+  padding:.65rem .75rem;
+}
+.fr-workshop form { display:grid; justify-items:start; gap:.75rem; max-width:100% }
+.fr-answer { display:grid; grid-template-columns:minmax(7.2rem,8.5rem) minmax(7.2rem,8.5rem); gap:.55rem; max-width:100% }
+.fr-known-unit { display:grid; gap:.25rem; align-content:start; font-weight:650 }
+.fr-known-unit strong {
+  display:flex;
+  align-items:center;
+  min-height:2.75rem;
+  padding:.5rem .65rem;
+  border-radius:.5rem;
+  background:#edf3ec;
+}
+.fr-feedback:empty { display:none }
+.fr-feedback {
+  padding:.65rem .75rem;
+  border:1px solid #aacbb3;
+  border-radius:.5rem;
+  color:#26503f;
+  background:#edf5ee;
+}
+.fr-error { border-color:#d5a68d; color:#78371d; background:#fff3e7 }
+@media (min-width:55rem) {
+  .fr-controls { grid-template-columns:repeat(2,minmax(0,max-content)); column-gap:1.3rem }
+  .fr-controls .fr-choice:last-child { grid-column:1/-1 }
+}
+@media (max-width:23rem) {
+  .fr-board { padding-inline:.75rem }
+  .fr-answer { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

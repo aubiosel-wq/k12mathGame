@@ -34,6 +34,9 @@
   };
   const lessons = [...(window.PRIMARY_LESSONS || []), ...(window.SECONDARY_LESSONS || [])];
   const byId = new Map(lessons.map(l => [l.id, l]));
+  const fractionRail = window.FractionRail;
+  const fractionEvidence = window.createFractionEvidence();
+  const fractionSequence = window.FRACTION_SKILL_IDS;
   const grades = ['K', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const gradeName = g => String(g) === 'K' ? 'Kindergarten' : 'Grade ' + g;
   const getRealm = l => realms[l.realm - 1];
@@ -43,7 +46,7 @@
   };
   const key = 'mathlands-player-v1';
   const defaults = {
-    name: 'Explorer', grade: 'all', complete: {}, trailWins: {}, sessions: {}, last: '', sound: false, motion: false, days: []
+    name: 'Explorer', grade: 'all', complete: {}, trailWins: {}, sessions: {}, fractionSessions: {}, last: '', sound: false, motion: false, days: []
   };
   let stored = {};
   try {
@@ -58,6 +61,8 @@
     player.complete = {};
   if (!player.sessions || typeof player.sessions !== 'object')
     player.sessions = {};
+  if (!player.fractionSessions || typeof player.fractionSessions !== 'object' || Array.isArray(player.fractionSessions))
+    player.fractionSessions = {};
   if (!Array.isArray(player.days))
     player.days = [];
   if (!player.trailWins || typeof player.trailWins !== 'object')
@@ -84,12 +89,16 @@
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => $('#notice').textContent = '', 3300);
   }
-  function save() {
+  function save(fractionSkill) {
     try {
       const latest = JSON.parse(localStorage.getItem(key) || '{}') || {};
       player.complete = { ...latest.complete, ...player.complete };
       player.trailWins = { ...latest.trailWins, ...player.trailWins };
       player.days = [...new Set([...(Array.isArray(latest.days) ? latest.days : []), ...player.days])];
+      if (latest.fractionSessions && typeof latest.fractionSessions === 'object' && !Array.isArray(latest.fractionSessions)) {
+        const editing = fractionSkill ? { [fractionSkill]: player.fractionSessions[fractionSkill] } : {};
+        player.fractionSessions = { ...latest.fractionSessions, ...editing };
+      }
       localStorage.setItem(key, JSON.stringify(player));
     }
     catch {
@@ -141,6 +150,8 @@
     state.page = parts[0] || 'map';
     state.realmLessons = parts[2] === 'lessons';
     state.relayRoute = state.page === 'realm' && parts[2] === 'relay';
+    state.railWorkshop = state.relayRoute && state.id === '3' && parts[3] === 'workshop';
+    state.fromRailWorkshop = state.page === 'lesson' && parts[2] === 'relay' && fractionRail.has(state.id);
     if (!pages[state.page] && !['lesson', 'realm', 'victory'].includes(state.page))
       state.page = 'map';
     if (['lesson', 'victory'].includes(state.page) && !byId.has(state.id))
@@ -250,7 +261,7 @@
     if (!byId.has(id))
       return;
     const l = byId.get(id);
-    if (player.sessions[id]?.finished)
+    if (!fractionRail.has(id) && player.sessions[id]?.finished)
       delete player.sessions[id];
     lessonSession(l);
     player.last = id;
@@ -285,14 +296,32 @@
     const q = l.challenges[s.index];
     if (!q)
       return '';
-    return '<div class="quiz-progress"><span class="tinycap">Challenge ' + (s.index + 1) + ' of ' + l.challenges.length + '</span><span class="progress"><i style="width:' + ((s.index + (s.solved ? 1 : 0)) / l.challenges.length * 100) + '%"></i></span>' + readButton() + '</div><h2>' + esc(q.q) + '</h2><div class="answer-grid">' + q.options.map((o, i) => '<button data-answer="' + i + '" ' + (s.solved ? 'disabled' : '') + ' class="answer ' + (s.solved && i === q.answer ? 'correct' : state.picked === i ? 'wrong' : '') + '"><span>' + String.fromCharCode(65 + i) + '</span>' + esc(o) + '</button>').join('') + '</div>' + (s.solved ? '<div role="status" class="feedback"><strong>That’s right.</strong> ' + esc(q.why) + '</div><div class="lesson-actions"><button class="btn" data-act="advance">' + (s.index + 1 === l.challenges.length ? 'Complete quest' : 'Next challenge') + '</button></div>' : state.feedback ? '<div role="status" class="feedback retry">' + esc(state.feedback) + ' <button class="text-button" data-step="0">Read field notes</button></div>' : '');
+    return '<div class="quiz-progress"><span class="tinycap">Challenge ' + (s.index + 1) + ' of ' + l.challenges.length + '</span><span class="progress"><i style="width:' + ((s.index + (s.solved ? 1 : 0)) / l.challenges.length * 100) + '%"></i></span>' + readButton() + '</div><h2 data-quiz-question tabindex="-1">' + esc(q.q) + '</h2><div class="answer-grid">' + q.options.map((o, i) => '<button data-answer="' + i + '" ' + (s.solved ? 'disabled' : '') + ' class="answer ' + (s.solved && i === q.answer ? 'correct' : state.picked === i ? 'wrong' : '') + '"><span>' + String.fromCharCode(65 + i) + '</span>' + esc(o) + '</button>').join('') + '</div>' + (s.solved ? '<div class="feedback"><strong>That’s right.</strong> ' + esc(q.why) + '</div><div class="lesson-actions"><button class="btn" data-act="advance">' + (s.index + 1 === l.challenges.length ? 'Complete quest' : 'Next challenge') + '</button></div>' : state.feedback ? '<div class="feedback retry" tabindex="-1">' + esc(state.feedback) + ' <button class="text-button" data-step="0">Read field notes</button></div>' : '');
   }
   function lessonPage() {
     const l = byId.get(state.id), s = lessonSession(l);
+    if (fractionRail.has(l.id))
+      return fractionLesson(l);
     const step = s.step;
     return '<button class="back" data-realm="' + l.realm + '">' + icon('left', 14) + getRealm(l).name + '</button><div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · ' + getRealm(l).name + '</div><h1>' + esc(l.title) + '</h1><div class="group-meta">' + icon('gem', 15) + '50 XP<span>·</span>' + l.challenges.length + ' challenges<span>·</span><span>' + esc((l.standards || [l.standard]).join(' · ')) + '</span></div></div><div class="steps">' + [['book', 'Learn'], ['cube', 'Explore'], ['flag', 'Challenge']].map(([ic, n], i) => '<button class="' + (step === i ? 'active' : '') + '" data-step="' + i + '" aria-pressed="' + (step === i) + '">' + icon(ic, 17) + n + '</button>').join('') + '</div><section class="lesson-paper">' + (step === 0 ? learn(l, s) : step === 1 ? '<div class="eyebrow">Exploration</div><h2>Model lab</h2><div id="model"></div><div class="lesson-actions"><button class="btn" data-step="2">' + icon('flag', 15) + 'Start challenge</button></div>' : quiz(l, s)) + '</section><div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button></div>';
   }
-  function finish(l) {
+  function fractionLesson(l) {
+    const back = state.fromRailWorkshop
+      ? '<a class="back" href="#realm/3/relay/workshop">' + icon('left', 14) + 'Return to Neri’s rail</a>'
+      : '<a class="back" href="#realm/3/lessons">' + icon('left', 14) + 'Fraction Isles lessons</a>';
+    const sequence = fractionSequence.map(id => {
+      const quest = byId.get(id);
+      const path = '#lesson/' + id + (state.fromRailWorkshop ? '/relay' : '');
+      return '<li>' + (id === l.id ? '<span aria-current="step">' + esc(quest.title) + '</span>' : '<a href="' + path + '">' + esc(quest.title) + '</a>') + '</li>';
+    }).join('');
+    const fullLesson = state.fromRailWorkshop ? '<a class="text-button" href="#lesson/' + l.id + '">Open full lesson</a>' : '';
+    return back + '<div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · Fraction Isles</div><h1>' + esc(l.title) +
+      '</h1><div class="group-meta">' + icon('gem', 15) + '50 XP<span>·</span>' + esc((l.standards || [l.standard]).join(' · ')) +
+      '</div></div><nav class="fraction-sequence" aria-label="Fraction lesson sequence"><ol>' + sequence +
+      '</ol></nav><section class="lesson-paper fraction-paper"><div data-fraction-lesson></div></section>' +
+      '<div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button>' + fullLesson + '</div>';
+  }
+  function markLessonComplete(l) {
     const s = lessonSession(l);
     const fresh = !player.complete[l.id];
     player.complete[l.id] = player.complete[l.id] || Date.now();
@@ -303,14 +332,43 @@
     s.reward = fresh ? 50 : 0;
     save();
     chime();
+    return fresh;
+  }
+  function finish(l) {
+    markLessonComplete(l);
     go('victory', l.id);
+  }
+  function finishFractionLesson(l) {
+    if (!player.complete[l.id] && markLessonComplete(l)) {
+      chrome();
+      notify('Fraction lesson complete. You earned 50 XP.');
+    }
   }
   function victoryPage() {
     const l = byId.get(state.id);
     if (!player.complete[l.id])
       return lessonPage();
     const next = lessons.find(v => !player.complete[v.id] && v.prereqs.includes(l.id) && v.prereqs.every(p => player.complete[p])) || nextQuest();
-    return '<section class="lesson-paper victory"><div class="big-medal">' + icon('medal', 42) + '</div><div class="eyebrow">Quest complete</div><h1>' + esc(l.title) + '</h1><p>You completed all ' + l.challenges.length + ' challenges in ' + getRealm(l).name + '.</p><p><strong>' + ((player.sessions[l.id]?.reward || 0) ? '+50 XP earned' : 'Practice complete') + '</strong></p><div class="lesson-actions"><button class="btn-outline" data-go="map">World Map</button>' + (next ? '<button class="btn" data-lesson="' + esc(next.id) + '">Explore ' + esc(next.title) + '</button>' : '') + '</div></section>';
+    const summary = fractionRail.has(l.id) ? 'You completed this quest in Fraction Isles.' : 'You completed all ' + l.challenges.length + ' challenges in ' + getRealm(l).name + '.';
+    return '<section class="lesson-paper victory"><div class="big-medal">' + icon('medal', 42) + '</div><div class="eyebrow">Quest complete</div><h1>' + esc(l.title) + '</h1><p>' + summary + '</p><p><strong>' + ((player.sessions[l.id]?.reward || 0) ? '+50 XP earned' : 'Practice complete') + '</strong></p><div class="lesson-actions"><button class="btn-outline" data-go="map">World Map</button>' + (next ? '<button class="btn" data-lesson="' + esc(next.id) + '">Explore ' + esc(next.title) + '</button>' : '') + '</div></section>';
+  }
+  function fractionEvidencePanel(selected) {
+    if (!fractionRail.has(selected.id)) return '';
+    const levels = {
+      introduced: ['Introduced', 'Opened the model.'],
+      practiced: ['Practiced', 'Solved a guided model or worked through a correction.'],
+      'independently-demonstrated': ['Independently demonstrated', 'Solved a new transfer problem on the first try without help.']
+    };
+    const records = fractionEvidence.view();
+    return '<section class="fraction-evidence" aria-labelledby="fraction-evidence-title">' +
+      '<h2 id="fraction-evidence-title">Fraction lesson evidence</h2><ul class="fraction-evidence-path">' +
+      fractionSequence.map(id => {
+        const status = levels[records[id]];
+        return '<li><a href="#tree/' + id + '"' + (id === selected.id ? ' aria-current="page"' : '') + '>' +
+          esc(byId.get(id).title) + '</a><span class="fraction-evidence-state" data-evidence="' + (status ? records[id] : 'none') + '">' + (status ? status[0] : 'No evidence yet') + '</span></li>';
+      }).join('') + '</ul><dl class="fraction-evidence-key">' +
+      Object.values(levels).map(([label, meaning]) => '<div><dt>' + label + '</dt><dd>' + meaning + '</dd></div>').join('') +
+      '</dl></section>';
   }
   function treePage() {
     const l = byId.get(state.id) || byId.get(player.last) || lessons[0];
@@ -319,7 +377,7 @@
     const parents = l.prereqs.map(k => byId.get(k)).filter(Boolean), children = lessons.filter(v => v.prereqs.includes(l.id));
     const relatives = [...new Set([...(l.connections || []), ...lessons.filter(v => v.connections?.includes(l.id)).map(v => v.id)])].filter(id => id !== l.id && byId.has(id));
     const link = v => '<button class="tree-link" data-tree="' + esc(v.id) + '"><strong>' + esc(v.title) + '</strong><small>' + gradeName(v.grade) + ' · ' + getRealm(v).name + '</small></button>';
-    return heading('Connected learning', 'Skill Tree', 'Trace the ideas that prepare you for a quest and discover where they lead.') + '<div class="tree-controls"><label class="select-shell">' + icon('branch', 16) + '<select aria-label="Choose a concept" data-filter="tree">' + grades.map(g => '<optgroup label="' + gradeName(g) + '">' + lessons.filter(v => String(v.grade) === g).map(v => '<option value="' + esc(v.id) + '" ' + (l.id === v.id ? 'selected' : '') + '>' + esc(v.title) + '</option>').join('') + '</optgroup>').join('') + '</select>' + icon('down', 13) + '</label></div><div class="tree-map"><div class="tree-col"><h3>Builds on</h3>' + (parents.map(link).join('') || '<div class="tree-empty">Starting concept</div>') + '</div><div class="tree-core">' + icon(getRealm(l).icon, 28) + '<h3>' + esc(l.title) + '</h3><p>' + esc(l.concept) + '</p><button class="btn-outline" data-lesson="' + esc(l.id) + '">' + icon('play', 13) + 'Open quest</button></div><div class="tree-col"><h3>Leads to</h3>' + (children.map(link).join('') || '<div class="tree-empty">End of this learning path</div>') + '</div></div><div class="relationship"><h3>Related concepts</h3><div class="chips">' + (relatives.length ? relatives.map(id => '<button class="chip" data-tree="' + esc(id) + '">' + esc(byId.get(id).title) + '</button>').join('') : '<span class="sub">Explore neighboring concepts through the learning path above.</span>') + '</div></div>';
+    return heading('Connected learning', 'Skill Tree', 'Trace the ideas that prepare you for a quest and discover where they lead.') + '<div class="tree-controls"><label class="select-shell">' + icon('branch', 16) + '<select aria-label="Choose a concept" data-filter="tree">' + grades.map(g => '<optgroup label="' + gradeName(g) + '">' + lessons.filter(v => String(v.grade) === g).map(v => '<option value="' + esc(v.id) + '" ' + (l.id === v.id ? 'selected' : '') + '>' + esc(v.title) + '</option>').join('') + '</optgroup>').join('') + '</select>' + icon('down', 13) + '</label></div>' + fractionEvidencePanel(l) + '<div class="tree-map"><div class="tree-col"><h3>Builds on</h3>' + (parents.map(link).join('') || '<div class="tree-empty">Starting concept</div>') + '</div><div class="tree-core">' + icon(getRealm(l).icon, 28) + '<h3>' + esc(l.title) + '</h3><p>' + esc(l.concept) + '</p><button class="btn-outline" data-lesson="' + esc(l.id) + '">' + icon('play', 13) + 'Open quest</button></div><div class="tree-col"><h3>Leads to</h3>' + (children.map(link).join('') || '<div class="tree-empty">End of this learning path</div>') + '</div></div><div class="relationship"><h3>Related concepts</h3><div class="chips">' + (relatives.length ? relatives.map(id => '<button class="chip" data-tree="' + esc(id) + '">' + esc(byId.get(id).title) + '</button>').join('') : '<span class="sub">Explore neighboring concepts through the learning path above.</span>') + '</div></div>';
   }
   function badgesPage() {
     const n = earned(), r = new Set(Object.keys(player.complete).map(id => byId.get(id)?.realm).filter(Boolean)).size;
@@ -351,8 +409,39 @@
   function relayReward(view) {
     return view.setup ? {design:view.design,stones:view.evidence.stones,...view.setup} : null;
   }
-  let activeRealm = null, activeRelay = null, unbindRelayPage = null;
+  function mountFractionLesson(element, lesson) {
+    const skillId = lesson.id;
+    const review = state.fromRailWorkshop;
+    const saved = player.fractionSessions[skillId];
+    if (!review && fractionRail.createState(skillId, saved).completed)
+      finishFractionLesson(lesson);
+    return fractionRail.mount(element, {
+      skillId,
+      state: saved,
+      mode: review ? 'review' : 'lesson',
+      whole: review ? relay.view().evidence.rail : undefined,
+      onState(next) {
+        if (review) return;
+        player.fractionSessions[skillId] = next;
+        save(skillId);
+      },
+      onEvidence(id, status, transfer) {
+        if (status === 'independently-demonstrated') {
+          if (!review) fractionEvidence.completeTransfer(id, transfer);
+        } else {
+          fractionEvidence.record(id, status);
+        }
+      },
+      onComplete() {
+        if (!review) finishFractionLesson(lesson);
+      }
+    });
+  }
+  let activeRealm = null, activeRelay = null, activeFraction = null, unbindRelayPage = null, lessonAnnouncement;
   function render() {
+    clearTimeout(lessonAnnouncement);
+    $('#lesson-result').textContent = '';
+    activeFraction?.destroy(); activeFraction = null;
     unbindRelayPage?.(); unbindRelayPage = null;
     activeRelay?.destroy(); activeRelay = null;
     activeRealm?.destroy();
@@ -380,6 +469,8 @@
       });
       activeRelay = window.RelayAtlas.mountRealm(realmRoot,realm,relay,{
         dedicated:state.relayRoute, visit:()=>activeRealm?.visitRelay(),
+        reopen: state.railWorkshop,
+        recordPractice: skillId => fractionEvidence.record(skillId, 'practiced'),
         refreshReward:()=>{if(realm===6)activeRealm?.setRelayReward(relayReward(relay.view()));}
       });
     }
@@ -389,6 +480,9 @@
       window.mountTrailGames($('#trail-games'), { grade: player.grade, onWin: id => awardExpedition(id, 'Expedition complete.') });
     if ($('#model'))
       window.mountModel($('#model'), byId.get(state.id));
+    const fractionLessonRoot = $('[data-fraction-lesson]');
+    if (fractionLessonRoot)
+      activeFraction = mountFractionLesson(fractionLessonRoot, byId.get(state.id));
     if ($('.map-frame'))
       applyZoom();
     else {
@@ -506,7 +600,7 @@
     }
     if (d.answer !== undefined && l) {
       const s = lessonSession(l), q = l.challenges[s.index];
-      if (s.solved)
+      if (s.solved || !q)
         return;
       state.picked = Number(d.answer);
       if (state.picked === q.answer) {
@@ -517,6 +611,11 @@
       else
         state.feedback = 'Try again. You can revisit the explanation or experiment in the model lab.';
       render();
+      const result = s.solved ? 'That’s right. ' + q.why : state.feedback;
+      $(s.solved ? '[data-act="advance"]' : '.feedback.retry')?.focus();
+      lessonAnnouncement = setTimeout(() => {
+        $('#lesson-result').textContent = result;
+      }, 60);
       return;
     }
     switch (d.act) {
@@ -571,6 +670,7 @@
         s.solved = false;
         save();
         render();
+        $('[data-quiz-question]')?.focus();
         break;
       }
     }
@@ -625,6 +725,8 @@
     }
   });
   window.addEventListener('storage', event => {
+    if ((event.key === fractionEvidence.key || event.key === null) && fractionEvidence.sync() && state.page === 'tree')
+      render();
     if ((event.key!==relay.key && event.key!==null) || !relay.sync()) return;
     if (activeRelay) {
       activeRelay.refresh({external:true});
@@ -638,7 +740,8 @@
     document.body.classList.remove('sidebar-open');
     window.scrollTo(0, 0);
     render();
-    $('#main').focus({ preventScroll: true });
+    if (!$('dialog[open]'))
+      $('#main').focus({ preventScroll: true });
   });
   render();
 })();

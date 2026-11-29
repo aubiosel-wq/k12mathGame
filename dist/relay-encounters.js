@@ -83,27 +83,37 @@
       controlMark('rail','Slide the cutting mark','cm',60,1,v,ruleDiagram)+hint('Lay one 3 cm slot after another. The sixth slot ends at 18 cm.',
       'Rail length equals the number of glowstones multiplied by 3 cm.');
   }
-  function quarters(total,width) {
-    const scale=320/total, left=18, w=Number.isInteger(width)&&width>0?width:0;
-    let parts='';
-    for(let i=0;i<4;i++) {
-      const start=i*w, length=Math.min(w,total-start);
-      if(length<=0)break;
-      const x=left+start*scale,pixels=length*scale,whole=length===w;
-      parts+='<rect x="'+x+'" y="26" width="'+pixels+'" height="26" fill="'+(i%2?'#70ac9c':'#97cdbb')+'" stroke="#345f56"/>'+
-        (pixels>25?'<text x="'+(x+pixels/2)+'" y="43">'+(whole?w:length)+' cm</text>':'');
-    }
-    const note=w?4*w===total?'Four equal pieces fill the whole rail.':4*w<total?(total-4*w)+' cm would be left over.':
-      'Four pieces at this width would need '+(4*w-total)+' cm more rail.':'Place a mark to preview the four pieces.';
-    return svg('<rect x="18" y="26" width="320" height="26" rx="2" fill="#e1d5b9"/>'+parts+'<path d="M18 61v5h320v-5" stroke="#655b49" fill="none"/><text x="178" y="83">'+total+' cm</text>',
-      'A '+total+' centimetre rail divided using '+w+' centimetre pieces.')+'<small>'+note+'</small>';
+  const unitFractionSkill='3-fractions';
+  const fractionLessons=[
+    [unitFractionSkill,'Build and place a unit fraction'],
+    ['3-equivalence','Match fractions on a number line'],
+    ['4-equivalent','Generate equivalent fractions']
+  ];
+  function railPreview(total,width) {
+    const fits=Number.isInteger(width)&&width>=0&&width<=total;
+    const difference=4*width-total;
+    const note=width==null?'Move the mark to try a width. Each base must reach the first quarter mark.':
+      !fits?'That mark is beyond the end of the original '+total+' cm rail.':
+      difference===0?'Four equal pieces fill the whole rail.':
+      difference<0?(-difference)+' cm would be left over after four cuts.':
+      'Four pieces at this width would need '+difference+' cm more rail.';
+    return window.FractionRail.renderModel({
+      whole:total,parts:4,amount:0,mark:fits?width/total:null,
+      fractionLabel:fits?(difference===0?'1/4':width+'/'+total):null
+    })+'<small>'+note+'</small>'+
+      (fits && difference!==0?'<small>Your fraction counts centimetres. The cut guides divide the same rail into quarters.</small>':'');
+  }
+  function fractionHelp() {
+    return '<details class="rqe-hint"><summary>Try a hint or open a fraction lesson</summary>'+
+      '<p>One base is one of four equal parts of the original rail. Multiply your width by four to check the whole.</p>'+
+      '<ul class="rqe-fraction-lessons">'+fractionLessons.map(([id,label])=>
+        '<li><a data-skill-id="'+id+'" href="#lesson/'+id+'/relay">'+label+'</a></li>').join('')+'</ul>'+
+      '<p>Your width will be here when you return.</p></details>';
   }
   function divide(v) {
     const length=v.evidence.rail;
-    return passage('From Measure Mesa · '+length+' cm of rail')+'<p>Neri will sail four matching bases across the strait. Choose the width of one base so all four fit end to end and use the whole rail.</p>'+
-      controlMark('width','Set the width of each base','cm',Math.floor(length/2),1,v,w=>quarters(length,w))+
-      hint('Try a width and look for leftover rail or a piece that runs past the end.',
-        'Four equal parts make a whole. Multiply your width by four to check the original length.');
+    return passage('From Measure Mesa · '+length+' cm of rail')+'<p>Neri will sail four matching bases across the strait. Keeping the full '+length+' cm as one whole, mark the width of one base at <strong>1/4</strong>.</p>'+
+      controlMark('width','Set the width of each base','cm',length,1,v,w=>railPreview(length,w));
   }
   const rules=[['2w+3','2 × w + 3'],['w+3','w + 3'],['3w+2','3 × w + 2']];
   function frame(v) {
@@ -171,7 +181,7 @@
         'A set of four spins helps you make a plan. Another set can turn out differently.');
   }
 
-  window.mountRelayEncounter=function mountRelayEncounter(element,realm,relay,{update,close}={}) {
+  window.mountRelayEncounter=function mountRelayEncounter(element,realm,relay,{update,close,recordPractice}={}) {
     realm=Number(realm);
     const ui={pouches:new Set(),legs:new Set()};
     const tasks=[null,pack,cutRail,divide,frame,cord,final];
@@ -181,10 +191,11 @@
       const hintOpen=element.querySelector('.rqe-hint')?.open;
       const content=active?'<h3>'+titles[realm]+'</h3>'+tasks[realm](v,ui)+
         '<div class="rqe-actions"><button type="button" class="rqe-submit" data-rqe="submit">'+submits[realm]+'</button></div>':receipt(realm,v);
-      element.innerHTML='<section class="rqe">'+content+'<p class="rqe-feedback'+(isError?' rqe-error':'')+'" role="status">'+esc(feedback)+'</p></section>';
+      const support=active && realm===3 ? fractionHelp() : '';
+      element.innerHTML='<section class="rqe">'+content+'<p class="rqe-feedback'+(isError?' rqe-error':'')+'" role="status" tabindex="-1">'+esc(feedback)+'</p>'+support+'</section>';
       const hintNode=element.querySelector('.rqe-hint');
       if(hintNode&&hintOpen)hintNode.open=true;
-      if(focus)element.querySelector(focus)?.focus({preventScroll:true});
+      if(focus)element.querySelector(focus)?.focus({preventScroll:realm!==3});
     }
     function remember(n,key,node) {
       const result=relay.setDraft(realm,key,n);
@@ -192,7 +203,7 @@
       const v=relay.view(),partner=element.querySelector(node.dataset.rqeRange?'[data-rqe-number="'+key+'"]':'[data-rqe-range="'+key+'"]');
       if(partner)partner.value=n??(partner.type==='range'?0:'');
       const preview=element.querySelector('[data-rqe-preview]');
-      if(preview)preview.innerHTML=realm===2?ruleDiagram(n):quarters(v.evidence.rail,n);
+      if(preview)preview.innerHTML=realm===2?ruleDiagram(n):railPreview(v.evidence.rail,n);
       const status=element.querySelector('.rqe-feedback');
       if(status){feedback='';status.textContent='';status.classList.remove('rqe-error');}
     }
@@ -201,6 +212,11 @@
       if(!key || relay.view().activeRealm!==realm)return;
       const n=node.value===''?null:Number(node.value);
       remember(Number.isInteger(n)&&n>=0?n:null,key,node);
+    };
+    if(realm===3)element.onkeydown=event=>{
+      if(event.key!=='Enter'||event.target.dataset.rqeNumber!=='width')return;
+      event.preventDefault();
+      element.querySelector('[data-rqe="submit"]')?.click();
     };
     element.onclick=event=>{
       const node=event.target.closest?.('button[data-rqe]');
@@ -222,9 +238,11 @@
         const invalid=element.querySelector('input:invalid');
         if(invalid){invalid.reportValidity();return;}
         result=relay.submit(realm);
+        if(realm===3 && result?.ok)recordPractice?.(unitFractionSkill);
       }
       feedback=result?.message||'';isError=result?.ok===false;
       if(result?.ok && action==='submit')focus=realm===6?'[data-rqe="close"]':'.rqe-route';
+      if(isError && realm===3 && action==='submit')focus='.rqe-feedback';
       if(result?.ok && action==='test' && relay.view().trials.length===4)focus='[data-rqe="venue-terrace"]';
       update?.();draw(focus);
     };
@@ -236,7 +254,7 @@
         feedback='';isError=false;
         draw(attr?'['+attr+'="'+focused.getAttribute(attr)+'"]':null);
       },
-      destroy(){element.onclick=element.oninput=null;}
+      destroy(){element.onclick=element.oninput=element.onkeydown=null;}
     };
   };
 })();

@@ -105,7 +105,7 @@
       '<a href="#relay">Relay log</a></div></div><a class="ra-free" href="#realm/'+n+'">Explore '+s.name+' freely</a>';
   }
 
-  function mountRealm(root,n,relay,{dedicated=false,visit,refreshReward}={}) {
+  function mountRealm(root,n,relay,{dedicated=false,visit,refreshReward,reopen=false,recordPractice}={}) {
     const s=stops[n-1];
     if(!s)return {open(){},refresh(){},destroy(){}};
     const bar=document.createElement('section');
@@ -140,13 +140,13 @@
         origin=null;
       },{signal:controller.signal});
     }
-    function open() {
+    function open(returnFocus) {
       if(closed||!dedicated||document.querySelector('dialog[open]'))return;
       const view=relay.view();
       if(!view.started && n===1)relay.start(view.design||'firefly');
       if(!modal)buildDialog();
-      origin=document.activeElement;
-      encounter=window.mountRelayEncounter(body,n,relay,{close,update:()=>{
+      origin=returnFocus||document.activeElement;
+      encounter=window.mountRelayEncounter(body,n,relay,{close,recordPractice,update:()=>{
         refresh();
         refreshReward?.(relay.view());
       }});
@@ -158,6 +158,10 @@
       }
     },{signal:controller.signal});
     refresh();
+    if(reopen && n===3) {
+      open(bar.querySelector('[data-ra-visit]'));
+      body?.querySelector('[data-rqe-number="width"]')?.focus();
+    }
     return {open,refresh,destroy(){
       closed=true;controller.abort();
       if(modal?.open)modal.close();

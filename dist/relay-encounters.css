@@ -49,6 +49,8 @@
 .rqe-hint {border-top:1px solid #c5c7b2;padding-top:.47rem;margin-top:.9rem;color:#455740;}
 .rqe-hint summary {font-weight:650;cursor:pointer;}
 .rqe-hint p {font-size:.91rem;margin:.36rem 0;}
+.rqe-fraction-lessons {margin:.4rem 0;padding-inline-start:1.3rem;}
+.rqe-fraction-lessons a {display:block;padding:.35rem 0;color:#315d55;text-decoration:underline;text-underline-offset:.18em;}
 .rqe-cargo {border:1px solid #cbc5ac;background:#f3efde;border-radius:8px;margin:.55rem 0;padding:.52rem .68rem;display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .65rem;}
 .rqe-cargo strong {flex:0 0 100%;font-family:var(--serif);}
 .rqe-cargo span {font-size:.87rem;}

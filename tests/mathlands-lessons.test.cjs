@@ -1,0 +1,87 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { browserModulesWithGlobals, memoryStorage } = require('./browser-module.cjs');
+
+function visit(hash, player) {
+  const storage = memoryStorage();
+  storage.setItem('mathlands-player-v1', JSON.stringify(player));
+  const elements = new Map();
+  const documentEvents = new Map();
+  const timers = new Map();
+  let focus = '';
+  let lastTimer = 0;
+  const screenElements = ['#main', '#sidebar', '#topbar', '#lesson-result'];
+  const possibleFocus = ['[data-act="advance"]', '.feedback.retry', '[data-quiz-question]'];
+  const document = {
+    body: { classList: { toggle() {}, remove() {} } },
+    addEventListener(name, callback) { documentEvents.set(name, callback); },
+    querySelector(selector) {
+      if (!screenElements.includes(selector) && !possibleFocus.includes(selector)) return null;
+      if (!elements.has(selector)) {
+        elements.set(selector, {
+          innerHTML: '',
+          textContent: '',
+          focus() { focus = selector; }
+        });
+      }
+      return elements.get(selector);
+    }
+  };
+  const window = browserModulesWithGlobals({
+    document, location: { hash }, localStorage: storage, addEventListener() {},
+    setTimeout(callback) {
+      timers.set(++lastTimer, callback);
+      return lastTimer;
+    },
+    clearTimeout(id) { timers.delete(id); }
+  }, 'icons.js', 'primary.js', 'secondary.js', 'starlight-relay.js',
+  'fraction-evidence.js', 'fraction-rail.js', 'game.js');
+
+  return {
+    window,
+    storage,
+    element: selector => document.querySelector(selector),
+    get focus() { return focus; },
+    activate(dataset) {
+      const button = { dataset };
+      documentEvents.get('click')({
+        detail: 0,
+        target: { closest: selector => selector === 'button' ? button : null }
+      });
+      const pending = [...timers.values()];
+      timers.clear();
+      for (const callback of pending) callback();
+    }
+  };
+}
+
+test('legacy lesson and expedition XP are displayed without inventing fraction evidence', () => {
+  const player = {
+    complete: { '3-fractions': 100, '3-equivalence': 200 },
+    trailWins: { 'starlight:1': 300, 'starlight:2': 400 }
+  };
+  const tree = visit('#tree/3-equivalence', player);
+  assert.match(tree.element('#topbar').innerHTML, /150 XP/);
+  const html = tree.element('#main').innerHTML;
+  assert.match(html, /Fraction lesson evidence/);
+  assert.match(html, /href="#tree\/3-equivalence" aria-current="page"/);
+  assert.equal((html.match(/data-evidence="none"/g) || []).length, 3);
+  assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
+});
+
+test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
+  const lesson = visit('#lesson/k-count', {});
+  const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');
+  const first = quest.challenges[0];
+  lesson.activate({ step: '2' });
+  lesson.activate({ answer: String((first.answer + 1) % first.options.length) });
+  assert.equal(lesson.focus, '.feedback.retry');
+  assert.match(lesson.element('#lesson-result').textContent, /Try again/);
+  lesson.activate({ answer: String(first.answer) });
+  assert.equal(lesson.focus, '[data-act="advance"]');
+  assert.match(lesson.element('#lesson-result').textContent, /That’s right/);
+  lesson.activate({ answer: String(first.answer) });
+  assert.equal(lesson.focus, '[data-act="advance"]');
+  lesson.activate({ act: 'advance' });
+  assert.equal(lesson.focus, '[data-quiz-question]');
+});
