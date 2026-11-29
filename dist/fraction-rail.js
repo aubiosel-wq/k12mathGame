@@ -6,7 +6,8 @@
   const commonJS = typeof module==='object' && module.exports;
   const arithmetic = commonJS ? require('./fraction-arithmetic.js') : window.FractionArithmetic;
   const scaling = commonJS ? require('./fraction-scaling.js') : window.FractionScaling;
-  const skills = Object.freeze([...baseSkills, ...(arithmetic?.skills || []), ...(scaling?.skills || [])]);
+  const plots = commonJS ? require('./fraction-plots.js') : window.FractionPlots;
+  const skills = Object.freeze([...baseSkills, ...(arithmetic?.skills || []), ...(scaling?.skills || []), ...(plots?.skills || [])]);
   const tasks = [
     {
       title: 'Carry a mark to the ferry',
@@ -66,12 +67,17 @@
   const bounded = (value, min, max) => Math.min(max, Math.max(min, value));
   const has = skillId => skills.includes(skillId);
   const isNumber = value => Number.isInteger(value) && value >= 0 && value <= 24;
-  const fieldValue = value => (value!=='' && value!=null && isNumber(Number(value))) ? String(Number(value)) : '';
+  function fieldValue(value,max=24) {
+    const number=Number(value);
+    return value!=='' && value!=null && Number.isInteger(number) && number>=0 && number<=max ? String(number) : '';
+  }
   const isPractice = state => state.phase === 'practice' || state.phase === 'repair';
   const goal = index => index === 0 ? [3, 4] : index === 1 ? [6, 8] : [9, 12, 'greater'];
   const transfer = (index, state) => tasks[index].transfers[state.transferIndex % tasks[index].transfers.length];
   const mathTask = id => arithmetic?.tasks[id];
   const scalingTask = id => scaling?.tasks[id];
+  const plotTask = id => plots?.tasks[id];
+  const plotAnswerLimit = 96;
   const splitOptions = [1,2,3,4,5,6];
   const isOperation = (value,index) => value.operation === (index===0?'add':'subtract');
   const operationName = index => index===0?'addition':'subtraction';
@@ -99,15 +105,33 @@
     return Math.min(24,Math.floor(example.wholes*parts*d/n));
   }
 
+  function restorePlot(example,raw) {
+    const placed=[];
+    for (const value of Array.isArray(raw.plotPlaced)?raw.plotPlaced:[]) {
+      if (value!==example.measurements[placed.length] || placed.length===example.measurements.length) break;
+      placed.push(value);
+    }
+    const active=placed.length<example.measurements.length;
+    const marked=active && isNumber(raw.marked) && raw.marked<=example.parts ? raw.marked : null;
+    return {
+      plotPlaced:placed,
+      measured:active && raw.measured===true && marked===example.measurements[placed.length],
+      marked,
+      analysisStep:!active && raw.analysisStep===1 ? 1 : 0
+    };
+  }
+
   function createState(skillId, saved) {
     const index = skills.indexOf(skillId);
     if (index < 0) return null;
     const raw = saved?.version === 1 ? saved : {};
     const arithmeticLesson = mathTask(skillId);
     const scalingLesson = scalingTask(skillId);
+    const plotLesson = plotTask(skillId);
     const practiceIndex = raw.practiceIndex===1?1:0;
     const example = (arithmeticLesson || scalingLesson)?.examples[practiceIndex];
-    const options = arithmeticLesson ? commonOptions(example) : scalingLesson ? splitOptions : partOptions[index];
+    const options = arithmeticLesson ? commonOptions(example) : scalingLesson ? splitOptions :
+      plotLesson ? [plotLesson.examples[0].parts] : partOptions[index];
     const defaultParts = arithmeticLesson ? example.left[1] : options[0];
     const parts = options.includes(raw.parts) ? raw.parts : defaultParts;
     const limit = arithmeticLesson ? example.wholes*parts : scalingLesson ? scalingLimit(example,parts) : index===0 ? parts : 0;
@@ -119,8 +143,8 @@
       marked,
       spacing: raw.spacing === 'rough' && parts > 1 ? 'rough' : 'equal',
       reference: raw.reference === 'spare' ? 'spare' : 'full',
-      numerator: fieldValue(raw.numerator),
-      denominator: fieldValue(raw.denominator),
+      numerator: fieldValue(raw.numerator,plotLesson?plotAnswerLimit:24),
+      denominator: fieldValue(raw.denominator,plotLesson?plotAnswerLimit:24),
       comparison: choices.some(([value]) => value === raw.comparison) ? raw.comparison : '',
       issue: issues.includes(raw.issue) ? raw.issue : '',
       repairedTop: raw.repairedTop === true,
@@ -133,6 +157,7 @@
       feedback: typeof raw.feedback === 'string' ? raw.feedback.slice(0, 360) : '',
       error: raw.error === true,
       ...(example ? {practiceIndex} : {}),
+      ...(plotLesson ? restorePlot(plotLesson.examples[0],raw) : {}),
       ...(arithmeticLesson ? {
         renamedLeft:fieldValue(raw.renamedLeft), renamedRight:fieldValue(raw.renamedRight),
         transferOperation:raw.transferOperation===1?1:0,
@@ -318,7 +343,7 @@
       return example.operation==='share' ? 'Mark one equal share to see what a single person gets.' :
         'Keep packing one equal piece until the entire starting length is used.';
     }
-    if (!checksScalingAnswer(goal,state)) {
+    if (!checksFractionAnswer(goal,state)) {
       return goal.wholeAnswer ?
         'Count how many equal pieces have been packed. This answer is a count of pieces.' :
         'Read the marked length as a fraction of the full lantern rail. The result uses the same whole as the starting mark.';
@@ -326,22 +351,63 @@
     return '';
   }
 
-  function checksScalingAnswer(problem,state) {
+  function checksFractionAnswer(problem,state) {
     const denominator=problem.wholeAnswer?1:Number(state.denominator);
     return state.numerator!=='' && denominator>0 &&
       Number(state.numerator)*problem.denominator===denominator*problem.numerator;
   }
 
-  function scalingProblem(task,state) {
+  function freshProblem(task,state) {
     const index=state.transferIndex;
     const fresh=task.transfers[index] || task.reserveTransfer?.(index-task.transfers.length);
     return {problem:fresh || task.transfers[index%task.transfers.length],fresh:!!fresh};
   }
 
+  function transitionFreshTransfer(task,state,action,wrongMessage) {
+    let focus=null, evidence, completion;
+    if ((state.phase==='ready' && action.type==='begin-transfer') ||
+      (action.type==='another-transfer' && (state.phase==='complete' ||
+        (state.phase==='transfer' && (state.aided || state.attempts>0))))) {
+      if (action.type==='another-transfer') state.transferIndex++;
+      resetTransfer(state,freshProblem(task,state).fresh);
+      focus='prompt';
+    } else if (state.phase==='transfer' && action.type==='hint') {
+      state.aided=true;
+      state.feedback=task.hint;
+      state.error=false;
+      focus='feedback';
+    } else if (state.phase==='transfer' && action.type==='submit') {
+      const {problem}=freshProblem(task,state);
+      focus='feedback';
+      if (!state.numerator || (!problem.wholeAnswer && Number(state.denominator)<1)) {
+        state.feedback='Enter your answer before checking.';
+        state.error=true;
+        return {state,focus};
+      }
+      state.attempts=Math.min(24,state.attempts+1);
+      state.error=!checksFractionAnswer(problem,state);
+      if (state.error) {
+        state.feedback=wrongMessage+' Try again for practice or choose a fresh problem.';
+      } else {
+        const independent=!state.aided && state.attempts===1;
+        state.phase='complete';
+        completion=!state.completed;
+        state.completed=true;
+        const result = problem.wholeAnswer ? problem.numerator : problem.numerator+'/'+problem.denominator;
+        state.feedback='Correct. The result is '+result+'. ' + (independent ? 'You solved this problem on your own.' :
+          'Try a fresh problem to show what you can do on your own.');
+        if (independent && !state.independent)
+          evidence={status:'independently-demonstrated',correct:true,aided:false,attempts:1};
+        state.independent ||= independent;
+      }
+    }
+    return {state,focus,evidence,completion};
+  }
+
   function transitionScaling(skillId,task,state,action) {
     const example=task.examples[state.practiceIndex];
     const practice=isPractice(state);
-    let focus=null, evidence, completion;
+    let focus=null, evidence;
     if (practice && action.type==='parts' && splitOptions.includes(action.value) && state.parts!==action.value) {
       state.parts=action.value;
       state.marked=0;
@@ -365,43 +431,76 @@
       if (!message && state.practiceIndex===1) evidence={status:'practiced'};
     } else if (state.phase==='ready' && state.practiceIndex===0 && action.type==='continue-practice') {
       return {state:createState(skillId,{version:1,practiceIndex:1}),focus:'prompt'};
-    } else if ((state.phase==='ready' && state.practiceIndex===1 && action.type==='begin-transfer') ||
-      (action.type==='another-transfer' && (state.phase==='complete' ||
-        (state.phase==='transfer' && (state.aided || state.attempts>0))))) {
-      if (action.type==='another-transfer') state.transferIndex++;
-      resetTransfer(state,scalingProblem(task,state).fresh);
-      focus='prompt';
-    } else if (state.phase==='transfer' && action.type==='hint') {
-      state.aided=true;
-      state.feedback=task.hint;
-      state.error=false;
-      focus='feedback';
-    } else if (state.phase==='transfer' && action.type==='submit') {
-      const {problem}=scalingProblem(task,state);
-      focus='feedback';
-      if (!state.numerator || (!problem.wholeAnswer && Number(state.denominator)<1)) {
-        state.feedback='Enter your answer before checking.';
-        state.error=true;
-        return {state,focus};
-      }
-      state.attempts=Math.min(24,state.attempts+1);
-      state.error=!checksScalingAnswer(problem,state);
-      if (state.error) {
-        state.feedback='Check the amount and how it was scaled or shared. Try again for practice or choose a fresh problem.';
-      } else {
-        const independent=!state.aided && state.attempts===1;
-        state.phase='complete';
-        completion=!state.completed;
-        state.completed=true;
-        const result = problem.wholeAnswer ? problem.numerator : problem.numerator+'/'+problem.denominator;
-        state.feedback='Correct. The result is '+result+'. ' + (independent ? 'You solved this problem on your own.' :
-          'Try a fresh problem to show what you can do on your own.');
-        if (independent && !state.independent)
-          evidence={status:'independently-demonstrated',correct:true,aided:false,attempts:1};
-        state.independent ||= independent;
-      }
+    } else if (!practice && (state.phase!=='ready' || state.practiceIndex===1)) {
+      return transitionFreshTransfer(task,state,action,'Check the amount and how it was scaled or shared.');
     }
-    return {state,focus,evidence,completion};
+    return {state,focus,evidence};
+  }
+
+  function checkPlotAnalysis(example,state) {
+    const share=state.analysisStep===1;
+    const total=state.plotPlaced.reduce((sum,tick)=>sum+tick,0);
+    const result={
+      numerator:total,
+      denominator:example.parts*(share?state.plotPlaced.length:1)
+    };
+    state.error=!checksFractionAnswer(result,state);
+    if (state.error) {
+      state.feedback=share ? 'Divide the combined length by the number of pieces plotted.' :
+        'Count every X. Each X adds one piece of the fraction written below it.';
+      return {state,focus:'feedback'};
+    }
+    if (!share) {
+      state.analysisStep=1;
+      state.feedback='The total is '+state.numerator+'/'+state.denominator+' of one rail. Now share it equally across the same number of pieces.';
+      state.numerator=state.denominator='';
+      return {state,focus:'prompt'};
+    }
+    state.phase='ready';
+    state.feedback='Your equal shares together have the same total length as the original pieces.';
+    return {state,focus:'feedback',evidence:{status:'practiced'}};
+  }
+
+  function transitionPlot(task,state,action) {
+    const example=task.examples[0];
+    const tick=example.measurements[state.plotPlaced.length];
+    const practice=isPractice(state);
+    const measuring=practice && tick!==undefined;
+    const answering=state.phase==='transfer' || (practice && !measuring);
+    let focus=null;
+    if (answering && action.type==='field' &&
+      ['numerator','denominator'].includes(action.field)) {
+      state[action.field]=fieldValue(action.value,plotAnswerLimit);
+    } else if (measuring && action.type==='measure' &&
+      (action.value===null || (isNumber(action.value) && action.value<=example.parts)) && state.marked!==action.value) {
+      state.marked=action.value;
+      state.measured=false;
+      state.feedback='';
+      state.error=false;
+    } else if (measuring && action.type==='check-measurement') {
+      state.measured=state.marked===tick;
+      state.error=!state.measured;
+      state.feedback=state.measured?'The piece reaches '+tick+'/'+example.parts+'. Choose that tick to place one X.':
+        'Start at 0 and count equal spaces to the end of the piece. The whole rail still ends at 1.';
+      focus='feedback';
+    } else if (measuring && state.measured && action.type==='plot-point') {
+      state.error=action.value!==tick;
+      if (state.error) {
+        state.feedback='Find '+tick+'/'+example.parts+' along the line below the Xs. Place the piece over that tick.';
+        focus='feedback';
+      } else {
+        state.plotPlaced.push(tick);
+        state.marked=null;
+        state.measured=false;
+        state.feedback='One X added at '+tick+'/'+example.parts+'.';
+        focus='prompt';
+      }
+    } else if (practice && !measuring && action.type==='submit') {
+      return checkPlotAnalysis(example,state);
+    } else if (!practice) {
+      return transitionFreshTransfer(task,state,action,'Read the length at each X and check how many pieces the plot shows.');
+    }
+    return {state,focus};
   }
 
   function diagnosePractice(index, state) {
@@ -442,6 +541,8 @@
     if (arithmeticTask) return transitionArithmetic(skillId,arithmeticTask,state,action);
     const scalingLesson = scalingTask(skillId);
     if (scalingLesson) return transitionScaling(skillId,scalingLesson,state,action);
+    const plotLesson = plotTask(skillId);
+    if (plotLesson) return transitionPlot(plotLesson,state,action);
     const practice = isPractice(state);
     const working = practice || state.phase === 'transfer';
     let focus = null;
@@ -582,14 +683,14 @@
   const control = (action, label, value, pressed) => '<button type="button" class="fr-button" data-fr-action="'+action+'"'+
     (value===undefined?'':' data-value="'+value+'"')+(pressed===undefined?'':' aria-pressed="'+pressed+'"')+'>'+label+'</button>';
 
-  function field(state, key, label, min) {
+  function field(state, key, label, min, max=24) {
     return '<label>'+label+'<input data-fr-field="'+key+'" name="'+key+'" value="'+escape(state[key])+'" type="number" min="'+min+
-      '" max="24" step="1" inputmode="numeric" required></label>';
+      '" max="'+max+'" step="1" inputmode="numeric" required></label>';
   }
 
-  function fractionAnswer(state, d, compare) {
-    return '<div class="fr-answer">'+field(state,'numerator','Numerator',0)+
-      (d ? '<span class="fr-known-unit">Denominator <strong>'+d+'</strong></span>' : field(state,'denominator','Denominator',1))+
+  function fractionAnswer(state, d, compare, max) {
+    return '<div class="fr-answer">'+field(state,'numerator','Numerator',0,max)+
+      (d ? '<span class="fr-known-unit">Denominator <strong>'+d+'</strong></span>' : field(state,'denominator','Denominator',1,max))+
       '</div>'+(compare?'<label class="fr-compare">Compare A and B<select name="comparison" data-fr-field="comparison" required>'+
         '<option value="">Choose a comparison</option>'+choices.map(([id,label])=>
           '<option value="'+id+'"'+(state.comparison===id?' selected':'')+'>'+label+'</option>').join('')+'</select></label>':'');
@@ -700,9 +801,24 @@
       (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
   }
 
-  function scalingAnswer(state,wholeAnswer) {
-    return wholeAnswer ? '<div class="fr-answer">'+field(state,'numerator','Number of pieces',0)+'</div>' :
-      fractionAnswer(state,null,false);
+  function resultFields(state,wholeAnswer,max) {
+    return wholeAnswer ? '<div class="fr-answer">'+field(state,'numerator','Number of pieces',0,max)+'</div>' :
+      fractionAnswer(state,null,false,max);
+  }
+
+  function freshTransferPage(task,state,renderTransfer,max) {
+    if (state.phase==='complete') {
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Transfer complete</h2>'+feedback(state)+
+        control('another-transfer','Try a new problem');
+    }
+    const {problem,fresh}=freshProblem(task,state);
+    return '<h2 data-fr-focus="prompt" tabindex="-1">Try on your own</h2><p>'+escape(problem.question)+'</p>'+
+      (renderTransfer?renderTransfer(problem):'')+
+      (!fresh?'<p>These problems are now available for practice.</p>':'')+
+      '<form data-fr-form="answer">'+resultFields(state,problem.wholeAnswer,max)+
+      '<button type="submit" class="fr-primary">Check my answer</button></form>'+feedback(state)+
+      '<div class="fr-step">'+control('hint','Get a hint')+
+      (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
   }
 
   function scalingPracticePage(example,task,state,diagram) {
@@ -716,22 +832,12 @@
       '</select></label>'+diagram+
       '<div class="fr-step">'+control('move-unit',markLabel,1)+control('move-unit',removeLabel,-1)+'</div>'+
       '<p class="fr-rule">'+escape(task.rule)+'</p>'+feedback(state)+
-      '<form data-fr-form="answer">'+scalingAnswer(state,groups)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
+      '<form data-fr-form="answer">'+resultFields(state,groups)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
   }
 
   function scalingPage(task,state,whole,review) {
-    if (state.phase==='complete') {
-      return '<h2 data-fr-focus="prompt" tabindex="-1">Transfer complete</h2>'+feedback(state)+
-        control('another-transfer','Try a new problem');
-    }
-    if (state.phase==='transfer') {
-      const {problem,fresh}=scalingProblem(task,state);
-      return '<h2 data-fr-focus="prompt" tabindex="-1">Try on your own</h2><p>'+escape(problem.question)+'</p>'+
-        (!fresh?'<p>These problems are now available for practice.</p>':'')+
-        '<form data-fr-form="answer">'+scalingAnswer(state,problem.wholeAnswer)+
-        '<button type="submit" class="fr-primary">Check my answer</button></form>'+feedback(state)+
-        '<div class="fr-step">'+control('hint','Get a hint')+
-        (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
+    if (state.phase==='complete' || state.phase==='transfer') {
+      return freshTransferPage(task,state);
     }
     const example=task.examples[state.practiceIndex];
     const diagram=scaling.renderPractice(example,{whole,parts:state.parts,marked:state.marked},renderModel);
@@ -743,6 +849,42 @@
     return scalingPracticePage(example,task,state,diagram);
   }
 
+  function plotPage(task,state,whole,review) {
+    if (state.phase==='complete' || state.phase==='transfer') {
+      return freshTransferPage(task,state,plots.renderTransfer,plotAnswerLimit);
+    }
+    const example=task.examples[0];
+    const piece=state.plotPlaced.length+1;
+    const active=piece<=example.measurements.length;
+    let measureControls='';
+    if (active) {
+      const options=Array.from({length:example.parts+1},(_,tick)=>
+        '<option value="'+tick+'"'+selected(state.marked,tick)+'>'+tick+'/'+example.parts+'</option>').join('');
+      measureControls='<div class="fr-step"><label>Measurement in eighths'+
+        '<select data-fr-select="measure"><option value="">Choose a mark</option>'+options+'</select></label>'+
+        control('check-measurement','Check the measurement')+'</div>'+feedback(state);
+    }
+    const diagram=plots.renderPractice(example,{
+      whole,placed:state.plotPlaced,activeMark:state.marked,measured:state.measured,measureControls
+    },renderModel);
+    if (state.phase==='ready') {
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Your plot is ready</h2>'+diagram+feedback(state)+
+        (!review?control('begin-transfer','Try on your own'):'');
+    }
+    if (active) {
+      return '<h2 data-fr-focus="prompt" tabindex="-1">'+escape(example.title)+'</h2><p>'+escape(example.story)+'</p>'+
+        '<p>'+escape(example.direction)+'</p><p><strong>Piece '+piece+' of '+example.measurements.length+
+        '</strong></p>'+diagram;
+    }
+    const share=state.analysisStep===1;
+    const question=share?'If you share that total equally among the same number of pieces, how long is each share?':
+      'What is the total length of all the pieces, as a fraction of one lantern rail?';
+    return '<h2 data-fr-focus="prompt" tabindex="-1">Read your plot</h2><p>'+question+'</p>'+diagram+
+      '<p class="fr-rule">'+escape(task.rule)+'</p>'+feedback(state)+
+      '<form data-fr-form="answer">'+resultFields(state,false,plotAnswerLimit)+
+      '<button type="submit" class="fr-primary">'+(share?'Check the equal share':'Check the total')+'</button></form>';
+  }
+
   function mount(element,{skillId,state:saved,onState,onEvidence,onComplete,whole=48,mode='lesson'}={}) {
     const index = skills.indexOf(skillId);
     if (index < 0) return {destroy(){}};
@@ -750,6 +892,7 @@
     const review = mode==='review';
     const task = mathTask(skillId);
     const scaleLesson = scalingTask(skillId);
+    const plotLesson = plotTask(skillId);
     let state = createState(skillId,review?null:saved);
     const controller = new AbortController();
     function draw() {
@@ -758,6 +901,8 @@
         content=arithmeticPage(task,state,whole,review);
       } else if (scaleLesson) {
         content=scalingPage(scaleLesson,state,whole,review);
+      } else if (plotLesson) {
+        content=plotPage(plotLesson,state,whole,review);
       } else if (state.phase==='ready') {
         content = '<h2 data-fr-focus="prompt" tabindex="-1">Your rail is ready</h2>'+
           railWorkspace(index,state,whole,true)+
@@ -803,14 +948,18 @@
     element.addEventListener('change',event=>{
       input(event);
       const name = event.target.dataset.frSelect;
-      if (name) apply({type:name,value:name==='parts'?Number(event.target.value):event.target.value},event.target);
+      if (name) {
+        const raw=event.target.value;
+        const value=name==='measure'?(raw===''?null:Number(raw)):name==='parts'?Number(raw):raw;
+        apply({type:name,value},event.target);
+      }
     },options);
     element.addEventListener('click',event=>{
       const button = event.target.closest?.('[data-fr-action]');
       if (!button || !element.contains(button)) return;
       const entry = button.dataset.frAction;
       const type = entry==='step-back' || entry==='step-forward' ? 'mark' : entry;
-      const value = ['parts','mark','move-unit'].includes(type) ? Number(button.dataset.value) : button.dataset.value;
+      const value = ['parts','mark','move-unit','plot-point'].includes(type) ? Number(button.dataset.value) : button.dataset.value;
       apply({type,value},button);
     },options);
     element.addEventListener('submit',event=>{

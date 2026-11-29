@@ -307,18 +307,19 @@
     return '<button class="back" data-realm="' + l.realm + '">' + icon('left', 14) + getRealm(l).name + '</button><div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · ' + getRealm(l).name + '</div><h1>' + esc(l.title) + '</h1><div class="group-meta">' + icon('gem', 15) + '50 XP<span>·</span>' + l.challenges.length + ' challenges<span>·</span><span>' + esc((l.standards || [l.standard]).join(' · ')) + '</span></div></div><div class="steps">' + [['book', 'Learn'], ['cube', 'Explore'], ['flag', 'Challenge']].map(([ic, n], i) => '<button class="' + (step === i ? 'active' : '') + '" data-step="' + i + '" aria-pressed="' + (step === i) + '">' + icon(ic, 17) + n + '</button>').join('') + '</div><section class="lesson-paper">' + (step === 0 ? learn(l, s) : step === 1 ? '<div class="eyebrow">Exploration</div><h2>Model lab</h2><div id="model"></div><div class="lesson-actions"><button class="btn" data-step="2">' + icon('flag', 15) + 'Start challenge</button></div>' : quiz(l, s)) + '</section><div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button></div>';
   }
   function fractionLesson(l) {
+    const realmName = esc(getRealm(l).name);
     const back = state.fromRailWorkshop
       ? '<a class="back" href="#realm/3/relay/workshop">' + icon('left', 14) + 'Return to Neri’s rail</a>'
-      : '<a class="back" href="#realm/3/lessons">' + icon('left', 14) + 'Fraction Isles lessons</a>';
+      : '<a class="back" href="#realm/' + l.realm + '/lessons">' + icon('left', 14) + realmName + ' lessons</a>';
     const sequence = (state.fromRailWorkshop ? relayReviewSkills : fractionSequence).map(id => {
       const quest = byId.get(id);
       const path = '#lesson/' + id + (state.fromRailWorkshop ? '/relay' : '');
       return '<li>' + (id === l.id ? '<span aria-current="step">' + esc(quest.title) + '</span>' : '<a href="' + path + '">' + esc(quest.title) + '</a>') + '</li>';
     }).join('');
     const fullLesson = state.fromRailWorkshop ? '<a class="text-button" href="#lesson/' + l.id + '">Open full lesson</a>' : '';
-    return back + '<div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · Fraction Isles</div><h1>' + esc(l.title) +
+    return back + '<div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · ' + realmName + '</div><h1>' + esc(l.title) +
       '</h1><div class="group-meta">' + icon('gem', 15) + '50 XP<span>·</span>' + esc((l.standards || [l.standard]).join(' · ')) +
-      '</div></div><nav class="fraction-sequence" aria-label="Fraction lesson sequence"><ol>' + sequence +
+      '</div></div><nav class="fraction-sequence' + (state.fromRailWorkshop ? '' : ' fraction-sequence-full') + '" aria-label="Fraction lesson sequence"><ol>' + sequence +
       '</ol></nav><section class="lesson-paper fraction-paper"><div data-fraction-lesson></div></section>' +
       '<div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button>' + fullLesson + '</div>';
   }
@@ -350,7 +351,8 @@
     if (!player.complete[l.id])
       return lessonPage();
     const next = lessons.find(v => !player.complete[v.id] && v.prereqs.includes(l.id) && v.prereqs.every(p => player.complete[p])) || nextQuest();
-    const summary = fractionRail.has(l.id) ? 'You completed this quest in Fraction Isles.' : 'You completed all ' + l.challenges.length + ' challenges in ' + getRealm(l).name + '.';
+    const realmName = esc(getRealm(l).name);
+    const summary = fractionRail.has(l.id) ? 'You completed this quest in ' + realmName + '.' : 'You completed all ' + l.challenges.length + ' challenges in ' + realmName + '.';
     return '<section class="lesson-paper victory"><div class="big-medal">' + icon('medal', 42) + '</div><div class="eyebrow">Quest complete</div><h1>' + esc(l.title) + '</h1><p>' + summary + '</p><p><strong>' + ((player.sessions[l.id]?.reward || 0) ? '+50 XP earned' : 'Practice complete') + '</strong></p><div class="lesson-actions"><button class="btn-outline" data-go="map">World Map</button>' + (next ? '<button class="btn" data-lesson="' + esc(next.id) + '">Explore ' + esc(next.title) + '</button>' : '') + '</div></section>';
   }
   function fractionEvidencePanel(selected) {

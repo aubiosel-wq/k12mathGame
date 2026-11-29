@@ -1473,13 +1473,21 @@ h3 {
 
 .fraction-sequence ol,
 .fraction-evidence-path {
-  display: flex;
-  flex-wrap: wrap;
   list-style: none;
 }
 
-.fraction-sequence li,
-.fraction-evidence-path li {
+.fraction-sequence:not(.fraction-sequence-full) ol {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fraction-sequence-full ol,
+.fraction-evidence-path {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.fraction-sequence li {
   flex: 1 1 7rem;
 }
 
@@ -1554,6 +1562,15 @@ h3 {
 }
 
 @media (max-width: 640px) {
+  .fraction-sequence-full ol,
+  .fraction-evidence-path {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fraction-sequence-full ol {
+    gap: .45rem;
+  }
+
   .fraction-evidence-key {
     grid-template-columns: 1fr;
   }

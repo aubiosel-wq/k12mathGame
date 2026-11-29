@@ -35,7 +35,7 @@ function visit(hash, player) {
     },
     clearTimeout(id) { timers.delete(id); }
   }, 'icons.js', 'primary.js', 'secondary.js', 'starlight-relay.js',
-  'fraction-evidence.js', 'fraction-rail.js', 'game.js');
+  'fraction-evidence.js', 'fraction-plots.js', 'fraction-rail.js', 'game.js');
 
   return {
     window,
@@ -59,16 +59,16 @@ test('legacy lesson and expedition XP are displayed without inventing fraction e
   const player = {
     complete: {
       '3-fractions': 100, '3-equivalence': 200, '4-fraction-sum': 210, '5-fraction-add': 220,
-      '5-fraction-product': 230, '5-fraction-divide': 240
+      '5-fraction-product': 230, '5-fraction-divide': 240, '5-plots': 250
     },
     trailWins: { 'starlight:1': 300, 'starlight:2': 400 }
   };
   const tree = visit('#tree/3-equivalence', player);
-  assert.match(tree.element('#topbar').innerHTML, /350 XP/);
+  assert.match(tree.element('#topbar').innerHTML, /400 XP/);
   const html = tree.element('#main').innerHTML;
   assert.match(html, /Fraction lesson evidence/);
   assert.match(html, /href="#tree\/3-equivalence" aria-current="page"/);
-  assert.equal((html.match(/data-evidence="none"/g) || []).length, 7);
+  assert.equal((html.match(/data-evidence="none"/g) || []).length, 8);
   assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
 });
 
@@ -87,4 +87,12 @@ test('ordinary lesson keyboard activation focuses retry feedback or the next cha
   assert.equal(lesson.focus, '[data-act="advance"]');
   lesson.activate({ act: 'advance' });
   assert.equal(lesson.focus, '[data-quiz-question]');
+});
+
+test('the sample bench remains a Measure Mesa lesson when reached through its deep link', () => {
+  const plot = visit('#lesson/5-plots', {});
+  const html = plot.element('#main').innerHTML;
+  assert.match(html, /href="#realm\/2\/lessons"/);
+  assert.match(html, /<h1>The Sample Bench<\/h1>/);
+  assert.match(html, /data-fraction-lesson/);
 });

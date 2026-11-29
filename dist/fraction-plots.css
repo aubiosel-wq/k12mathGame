@@ -1,0 +1,144 @@
+.fp-workspace {
+  display: grid;
+  gap: .8rem;
+  min-width: 0;
+}
+.fp-measure:not(.fp-measured) .fr-mark-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.fp-measure[data-fp-candidate]:not(.fp-measured) .fr-rail::after,
+.fp-measure[data-fp-candidate]:not(.fp-measured) .fr-line::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: var(--fp-candidate);
+  pointer-events: none;
+}
+.fp-measure[data-fp-candidate]:not(.fp-measured) .fr-rail::after {
+  inset-block: -.2rem -.1rem;
+  border-left: 2px dashed #77551f;
+}
+.fp-measure[data-fp-candidate]:not(.fp-measured) .fr-line::after {
+  top: .55rem;
+  width: .7rem;
+  height: .7rem;
+  border: 2px solid #75521b;
+  background: #fff3d6;
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+.fp-measure .fp-candidate-note {
+  margin: .32rem 0 0;
+  color: #654d2f;
+}
+.fp-plot {
+  position: relative;
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  margin: 0;
+  padding: .85rem .95rem;
+  border: 1px solid #b8c6b6;
+  border-radius: .65rem;
+  background: #f2f5ec;
+  color: #274139;
+}
+.fp-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .15rem .75rem;
+}
+.fp-plot figcaption span,
+.fp-plot .fp-unit {
+  color: #496052;
+  font-size: .9rem;
+}
+.fp-plot .fp-instruction {
+  color: #324e41;
+}
+.fp-axis {
+  position: relative;
+  height: calc(var(--fp-levels) * 1.05rem + 2.15rem);
+  margin: .15rem .95rem 0;
+}
+.fp-axis::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 1.65rem;
+  height: 2px;
+  background: #4e6c60;
+}
+.fp-tick {
+  position: absolute;
+  inset-block: 0;
+  left: var(--at);
+  width: var(--fp-slot);
+  min-width: 1.5rem;
+  transform: translateX(-50%);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fp-tick::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  bottom: 1.38rem;
+  left: 50%;
+  height: .58rem;
+  width: 1px;
+  background: #547064;
+}
+button.fp-tick {
+  border: 0;
+  border-radius: .3rem;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+button.fp-tick:hover {
+  background: #dceaddb0;
+}
+button.fp-tick .fp-label {
+  inset: auto auto .04rem 50%;
+  min-width: 1.6rem;
+  padding: .12rem .15rem;
+  transform: translateX(-50%);
+  border: 1px solid #9eb5a2;
+  border-radius: .24rem;
+  background: #e1eee2;
+  color: #234a3d;
+  font-weight: 650;
+}
+button.fp-tick:focus-visible {
+  z-index: 2;
+  outline: 2px solid #8b6329;
+  outline-offset: 0;
+}
+.fp-stack {
+  position: absolute;
+  inset: auto 0 1.94rem;
+  display: grid;
+  gap: .075rem;
+  justify-content: center;
+  color: #235747;
+  font-size: 1.05rem;
+  font-weight: 750;
+  line-height: .95rem;
+}
+.fp-label {
+  position: absolute;
+  inset: auto 0 .08rem;
+  font-size: .86rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.fp-plot .fp-unit {
+  margin: 0;
+  text-align: center;
+}
