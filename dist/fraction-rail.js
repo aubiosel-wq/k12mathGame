@@ -2,7 +2,9 @@
 (() => {
   'use strict';
 
-  const skills = Object.freeze(['3-fractions', '3-equivalence', '4-equivalent']);
+  const baseSkills = ['3-fractions', '3-equivalence', '4-equivalent'];
+  const arithmetic = typeof module==='object' && module.exports ? require('./fraction-arithmetic.js') : window.FractionArithmetic;
+  const skills = Object.freeze([...baseSkills, ...(arithmetic?.skills || [])]);
   const tasks = [
     {
       title: 'Carry a mark to the ferry',
@@ -53,7 +55,8 @@
   const choices = [['less', 'A is less'], ['equal', 'A and B are equal'], ['greater', 'A is greater']];
   const partOptions = [[1, 2, 3, 4, 6], [4, 8, 12], [4, 8, 12]];
   const phases = ['practice', 'repair', 'ready', 'transfer', 'complete'];
-  const issues = ['reference', 'unequal', 'reversed', 'position', 'repartition', 'comparison', 'notation', 'incomplete'];
+  const issues = ['reference', 'unequal', 'reversed', 'position', 'repartition', 'comparison', 'notation', 'incomplete',
+    'common-unit', 'renamed', 'step', 'added-denominators'];
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -65,17 +68,46 @@
   const isPractice = state => state.phase === 'practice' || state.phase === 'repair';
   const goal = index => index === 0 ? [3, 4] : index === 1 ? [6, 8] : [9, 12, 'greater'];
   const transfer = (index, state) => tasks[index].transfers[state.transferIndex % tasks[index].transfers.length];
+  const mathTask = id => arithmetic?.tasks[id];
+  const isOperation = (value,index) => value.operation === (index===0?'add':'subtract');
+  const operationName = index => index===0?'addition':'subtraction';
+
+  function commonOptions(example) {
+    if (example.denominatorOptions) return example.denominatorOptions;
+    const [,left] = example.left, [,right] = example.right, target = example.denominator;
+    if (left===right) return [left];
+    return [...new Set([left,right,target,left+right,target*2])].filter(value=>value<=24).sort((a,b)=>a-b);
+  }
+
+  function unitCounts(example, parts) {
+    const [left, right] = [example.left,example.right].map(([n,d]) => n*parts/d);
+    return {left,right,end:example.operation==='add'?left+right:left-right};
+  }
+
+  function startingMark(example, parts) {
+    return example.left[1]===parts && example.right[1]===parts ? example.left[0] : null;
+  }
 
   function createState(skillId, saved) {
     const index = skills.indexOf(skillId);
     if (index < 0) return null;
     const raw = saved?.version === 1 ? saved : {};
-    const parts = partOptions[index].includes(raw.parts) ? raw.parts : partOptions[index][0];
+    const task = mathTask(skillId);
+    const practiceIndex = raw.practiceIndex===1?1:0;
+    const example = task?.examples[practiceIndex];
+    const options = example ? commonOptions(example) : partOptions[index];
+    const defaultParts = example ? example.left[1] : options[0];
+    const parts = options.includes(raw.parts) ? raw.parts : defaultParts;
+    const marked = example ? (isNumber(raw.marked) ? bounded(raw.marked,0,example.wholes*parts) : startingMark(example,parts)) :
+      index===0 && isNumber(raw.marked) ? bounded(raw.marked,0,parts) : 0;
+    const operationEvidence = [0,1].map(index => [1,2].includes(raw.operationEvidence?.[index]) ? raw.operationEvidence[index] : 0);
+    const transferRounds = [0,1].map(index =>
+      Number.isSafeInteger(raw.transferRounds?.[index]) && raw.transferRounds[index]>=0 ? raw.transferRounds[index] : 0);
     return {
       version: 1,
       phase: phases.includes(raw.phase) ? raw.phase : 'practice',
       parts,
-      marked: index === 0 && isNumber(raw.marked) ? bounded(raw.marked, 0, parts) : 0,
+      marked,
       spacing: raw.spacing === 'rough' && parts > 1 ? 'rough' : 'equal',
       reference: raw.reference === 'spare' ? 'spare' : 'full',
       numerator: fieldValue(raw.numerator),
@@ -90,8 +122,156 @@
       completed: raw.completed === true,
       independent: raw.independent === true,
       feedback: typeof raw.feedback === 'string' ? raw.feedback.slice(0, 360) : '',
-      error: raw.error === true
+      error: raw.error === true,
+      ...(example ? {
+        practiceIndex,
+        renamedLeft:fieldValue(raw.renamedLeft), renamedRight:fieldValue(raw.renamedRight),
+        transferOperation:raw.transferOperation===1?1:0,
+        operationEvidence, transferRounds
+      } : {})
     };
+  }
+
+  function arithmeticProblem(task,state) {
+    const choices = task.transfers.filter(problem=>isOperation(problem,state.transferOperation));
+    const round = state.transferRounds[state.transferOperation];
+    const operation=state.transferOperation===0?'add':'subtract';
+    const fresh=choices[round] || task.reserveTransfer?.(operation,round-choices.length);
+    return {problem:fresh || choices[round%choices.length],fresh:!!fresh};
+  }
+
+  function arithmeticIssue(example,state) {
+    const {parts,marked,numerator,denominator} = state;
+    if (parts%example.left[1] || parts%example.right[1]) return 'common-unit';
+    if (marked===null) return 'renamed';
+    if (numerator && Number(denominator)===example.left[1]+example.right[1] && Number(denominator)!==parts)
+      return 'added-denominators';
+    if (marked!==unitCounts(example,parts).end) return 'step';
+    if (!numerator || !denominator) return 'incomplete';
+    return Number(numerator)===marked && Number(denominator)===parts ? '' : 'notation';
+  }
+
+  function arithmeticFeedback(issue,example,state) {
+    const left = example.left[1], right = example.right[1];
+    const words = example.operation==='add'?'right to add':'left to subtract';
+    return ({
+      'common-unit':'Make cuts that divide both original unit sizes evenly. Choose a number of spaces divisible by '+left+' and '+right+'.',
+      renamed:'Build the common units to place the first amount on the rail.',
+      step:'Start at the first amount. Move '+words+' one common unit at a time until you have used the full second amount.',
+      'added-denominators':'The spaces keep their size as you move. Keep the denominator and combine the counts of those units.',
+      incomplete:'Enter the number of marked units and how many of those units make one whole.',
+      notation:'The mark counts the units from zero. Keep '+state.parts+' on the bottom because '+state.parts+' of those units fill one whole.'
+    })[issue];
+  }
+
+  function startArithmeticTransfer(task,state,index,advance) {
+    if (advance) state.transferRounds[index]++;
+    state.transferOperation=index;
+    state.phase='transfer';
+    state.attempts=0;
+    state.aided=!arithmeticProblem(task,state).fresh;
+    state.numerator=state.denominator=state.feedback='';
+    state.error=false;
+  }
+
+  function checkArithmeticTransfer(task,state) {
+    const {problem} = arithmeticProblem(task,state);
+    if (!state.numerator || Number(state.denominator)<1) {
+      state.feedback='Enter a numerator and a positive denominator before checking.';
+      state.error=true;
+      return {};
+    }
+    state.attempts=Math.min(24,state.attempts+1);
+    const equivalent=Number(state.numerator)*problem.denominator === Number(state.denominator)*problem.numerator;
+    const correct=equivalent && (!problem.requiresDenominator || Number(state.denominator)===problem.denominator);
+    state.error=!correct;
+    if (!correct) {
+      state.feedback=equivalent ?
+        'That amount is correct. Write it with '+problem.denominator+' equal parts per whole so it uses the requested unit.' :
+        'Check whether the amount should grow or shrink. Work again in a single size of part, or choose a fresh problem.';
+      return {};
+    }
+    const op=state.transferOperation;
+    const independent=!state.aided && state.attempts===1;
+    state.operationEvidence[op]=Math.max(state.operationEvidence[op],independent?2:1);
+    state.phase='complete';
+    const completion=!state.completed && state.operationEvidence.every(value=>value>0);
+    const demonstrated=state.operationEvidence.every(value=>value===2);
+    const evidence=!state.independent && demonstrated ?
+      {status:'independently-demonstrated',correct:true,aided:false,attempts:1} : undefined;
+    state.completed ||= completion;
+    state.independent ||= demonstrated;
+    state.feedback='Correct. The result is '+problem.numerator+'/'+problem.denominator+
+      (independent?'. You solved this '+operationName(op)+' problem on your own.':'. You can try a fresh problem to show this operation on your own.');
+    if (evidence) state.feedback+=' You demonstrated addition and subtraction independently.';
+    return {evidence,completion};
+  }
+
+  function nextArithmeticTransfer(state) {
+    const current = state.transferOperation;
+    const other = 1 - current;
+    return state.operationEvidence[other] <= state.operationEvidence[current] ? other : current;
+  }
+
+  function transitionArithmetic(skillId,task,state,action) {
+    const example=task.examples[state.practiceIndex];
+    const practice=isPractice(state);
+    let focus=null, evidence, completion;
+    if (practice && action.type==='parts' && commonOptions(example).includes(action.value) && state.parts!==action.value) {
+      state.parts=action.value;
+      state.renamedLeft=state.renamedRight='';
+      state.marked=startingMark(example,state.parts);
+    } else if ((practice || state.phase==='transfer') && action.type==='field' &&
+      ['numerator','denominator','renamedLeft','renamedRight'].includes(action.field)) {
+      state[action.field]=fieldValue(action.value);
+      if (practice && (action.field==='renamedLeft' || action.field==='renamedRight')) state.marked=null;
+    } else if (practice && action.type==='mark-start') {
+      const {left,right}=unitCounts(example,state.parts);
+      const shared=state.parts%example.left[1]===0 && state.parts%example.right[1]===0;
+      const renamed=state.renamedLeft!=='' && state.renamedRight!=='' &&
+        Number(state.renamedLeft)===left && Number(state.renamedRight)===right;
+      state.issue=!shared?'common-unit':!renamed?'renamed':'';
+      state.marked=state.issue?null:left;
+      state.feedback=!shared?arithmeticFeedback('common-unit',example,state):!renamed?
+        'Keep each original mark fixed. For each operand, count the new equal spaces between 0 and its mark.' :
+        'The first amount is marked. Move one common unit at a time.';
+      state.error=!!state.issue;
+      focus='feedback';
+    } else if (practice && action.type==='move-unit' && state.marked!==null && [-1,1].includes(action.value)) {
+      state.marked=bounded(state.marked+action.value,0,example.wholes*state.parts);
+      state.feedback='';
+      state.error=false;
+    } else if (practice && action.type==='reset-mark') {
+      if (state.marked!==null) state.marked=unitCounts(example,state.parts).left;
+    } else if (practice && action.type==='submit') {
+      state.issue=arithmeticIssue(example,state);
+      state.phase=state.issue?'repair':'ready';
+      state.feedback=state.issue?arithmeticFeedback(state.issue,example,state):
+        'The result is '+state.marked+'/'+state.parts+'. The size of each unit stayed the same.';
+      state.error=!!state.issue;
+      focus='feedback';
+      if (!state.issue && state.practiceIndex===1) evidence={status:'practiced'};
+    } else if (state.phase==='ready' && state.practiceIndex===0 && action.type==='continue-practice') {
+      const next=createState(skillId,{version:1,practiceIndex:1});
+      return {state:next,focus:'prompt'};
+    } else if (state.phase==='ready' && state.practiceIndex===1 && action.type==='begin-transfer') {
+      startArithmeticTransfer(task,state,0,false);
+      focus='prompt';
+    } else if (state.phase==='transfer' && action.type==='hint') {
+      state.aided=true;
+      state.feedback=task.hint;
+      state.error=false;
+      focus='feedback';
+    } else if (state.phase==='transfer' && action.type==='submit') {
+      ({evidence,completion}=checkArithmeticTransfer(task,state));
+      focus='feedback';
+    } else if (action.type==='another-transfer' && (state.phase==='complete' ||
+      (state.phase==='transfer' && (state.aided || state.attempts>0)))) {
+      const next=state.phase==='complete'?nextArithmeticTransfer(state):state.transferOperation;
+      startArithmeticTransfer(task,state,next,state.operationEvidence[next]>0 || next===state.transferOperation);
+      focus='prompt';
+    }
+    return {state,focus,evidence,completion};
   }
 
   function diagnosePractice(index, state) {
@@ -128,6 +308,8 @@
     const index = skills.indexOf(skillId);
     const state = createState(skillId, saved);
     if (!state) return {state};
+    const arithmeticTask = mathTask(skillId);
+    if (arithmeticTask) return transitionArithmetic(skillId,arithmeticTask,state,action);
     const practice = isPractice(state);
     const working = practice || state.phase === 'transfer';
     let focus = null;
@@ -237,7 +419,7 @@
   }
 
   function renderModel({
-    whole=48, parts=4, amount=0, mark, cuts, fractionLabel, interactive=false, reference='full', spacing='equal', unitText=false, name=''
+    whole=48, parts=4, amount=0, mark, cuts, fractionLabel, interactive=false, reference='full', spacing='equal', unitText=false, name='', lineStart=0
   }={}) {
     const marks = Array.isArray(cuts) ? cuts.filter(value => Number.isFinite(value) && value>0 && value<1).sort((a,b)=>a-b) :
       cutsFor(parts,spacing);
@@ -245,7 +427,8 @@
     const ratio = typeof mark === 'number' && Number.isFinite(mark) ? mark : stops[amount] ?? 0;
     const displayed = bounded(ratio,0,1)*100;
     const label = fractionLabel ?? (spacing === 'rough' ? 'Unequal spaces' : amount+'/'+parts);
-    const coords = {rail: name ? name+' · whole rail' : 'Whole rail', position: name ? name+' number line' : 'Number line from 0 to 1'};
+    const coords = {rail: name ? name+' · whole rail' : 'Whole rail',
+      position: (name ? name+' · number line' : 'Number line')+' from '+lineStart+' to '+(lineStart+1)};
     return '<figure class="fr-board" data-fr-model data-fr-whole="'+whole+'" data-fr-mark="'+ratio+'" data-fr-marked-cm="'+lengthText(ratio*whole)+
       '" aria-label="'+escape(name || 'Lantern rail model')+'"><figcaption><span>'+(name ? escape(name)+' · ' : '')+
       'The whole rail is '+escape(whole)+' cm.</span><strong class="fr-notation">'+escape(label)+'</strong></figcaption>'+
@@ -258,7 +441,7 @@
       escape(coords.position+(interactive?'':', '+label+' marked'))+'"><div class="fr-axis" aria-hidden="true"></div>'+
       (interactive ? stops.map((p,i)=>markButton(i,p,parts,amount)).join('') :
         stops.map(p=>'<i class="fr-tick" style="--place:'+p*100+'%" aria-hidden="true"></i>').join('')+
-        '<span class="fr-zero">0</span><span class="fr-one">1</span>')+
+        '<span class="fr-zero">'+lineStart+'</span><span class="fr-one">'+(lineStart+1)+'</span>')+
       '<i class="fr-needle" aria-hidden="true"></i></div></div>'+
       '<p class="fr-mark-caption">'+lengthText(ratio*whole)+' cm marked'+(ratio>1?' · beyond the end of this rail':'')+
       (unitText && spacing==='equal' ? ' · Each equal space is 1/'+parts+' of a whole.' : '')+'</p></figure>';
@@ -336,16 +519,68 @@
       (state.aided || state.attempts>0 ? control('another-transfer','Try a new problem') : '')+'</div>';
   }
 
+  function arithmeticWorkspace(example,state,whole) {
+    return arithmetic.renderPractice(example,{...state,whole},renderModel);
+  }
+
+  function arithmeticPracticePage(task,state,whole) {
+    const example=task.examples[state.practiceIndex];
+    const unlike=example.left[1]!==example.right[1];
+    const denominators=commonOptions(example);
+    const unit=state.parts===1?'whole':'1/'+state.parts;
+    const repartition=unlike?'<label class="fr-common">Common denominator<select data-fr-select="parts">'+denominators.map(count=>
+      '<option value="'+count+'"'+selected(state.parts,count)+'>'+count+'</option>').join('')+'</select></label>':'';
+    const rename=unlike?'<form data-fr-form="rename" class="fr-rename"><div class="fr-answer">'+
+      field(state,'renamedLeft','First renamed numerator',0)+field(state,'renamedRight','Second renamed numerator',0)+
+      '</div><button type="submit" class="fr-button">Build the common units</button></form>':'';
+    const move=state.marked===null?'':'<fieldset class="fr-choice"><legend>Move by '+unit+' of a whole</legend>'+
+      control('move-unit','Move one unit left',-1)+control('move-unit','Move one unit right',1)+
+      control('reset-mark','Return to the first mark')+'</fieldset>';
+    return '<h2 data-fr-focus="prompt" tabindex="-1">'+escape(example.title)+'</h2><p>'+escape(example.story)+'</p><p>'+
+      escape(example.direction)+'</p>'+repartition+arithmeticWorkspace(example,state,whole)+rename+feedback(state)+move+
+      '<p class="fr-rule">'+escape(task.rule)+'</p>'+
+      '<form data-fr-form="answer">'+fractionAnswer(state,null,false)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
+  }
+
+  function arithmeticPage(task,state,whole,review) {
+    if (isPractice(state)) return arithmeticPracticePage(task,state,whole);
+    if (state.phase==='ready') {
+      const example=task.examples[state.practiceIndex];
+      const proceed=state.practiceIndex===0?control('continue-practice','Practice subtraction'):
+        review?'':control('begin-transfer','Try on your own');
+      return '<h2 data-fr-focus="prompt" tabindex="-1">Your rail is ready</h2>'+
+        arithmeticWorkspace(example,state,whole)+feedback(state)+proceed;
+    }
+    if (state.phase==='complete') {
+      const next=nextArithmeticTransfer(state);
+      const label=state.operationEvidence[next]===0 ?
+        'Try '+operationName(next)+' transfer' : 'Try a new '+operationName(next)+' problem';
+      const current=operationName(state.transferOperation);
+      const title=state.completed?'Transfer complete':current[0].toUpperCase()+current.slice(1)+' transfer checked';
+      return '<h2 data-fr-focus="prompt" tabindex="-1">'+title+'</h2>'+feedback(state)+control('another-transfer',label);
+    }
+    const {problem,fresh}=arithmeticProblem(task,state);
+    return '<h2 data-fr-focus="prompt" tabindex="-1">Try on your own</h2><p>'+escape(problem.question)+'</p>'+
+      (!fresh?'<p>These problems are now available for practice.</p>':'')+
+      '<form data-fr-form="answer">'+fractionAnswer(state,null,false)+
+      '<button type="submit" class="fr-primary">Check my answer</button></form>'+feedback(state)+
+      '<div class="fr-step">'+control('hint','Get a hint')+
+      (state.aided || state.attempts>0?control('another-transfer','Try a new problem'):'')+'</div>';
+  }
+
   function mount(element,{skillId,state:saved,onState,onEvidence,onComplete,whole=48,mode='lesson'}={}) {
     const index = skills.indexOf(skillId);
     if (index < 0) return {destroy(){}};
     if (!Number.isFinite(whole) || whole<=0) whole=48;
     const review = mode==='review';
+    const task = mathTask(skillId);
     let state = createState(skillId,review?null:saved);
     const controller = new AbortController();
     function draw() {
       let content;
-      if (state.phase==='ready') {
+      if (task) {
+        content=arithmeticPage(task,state,whole,review);
+      } else if (state.phase==='ready') {
         content = '<h2 data-fr-focus="prompt" tabindex="-1">Your rail is ready</h2>'+
           railWorkspace(index,state,whole,true)+
           feedback(state)+(!review?'<p>Use what you learned on a different problem without the rail.</p>'+
@@ -397,13 +632,13 @@
       if (!button || !element.contains(button)) return;
       const entry = button.dataset.frAction;
       const type = entry==='step-back' || entry==='step-forward' ? 'mark' : entry;
-      const value = ['parts','mark'].includes(type) ? Number(button.dataset.value) : button.dataset.value;
+      const value = ['parts','mark','move-unit'].includes(type) ? Number(button.dataset.value) : button.dataset.value;
       apply({type,value},button);
     },options);
     element.addEventListener('submit',event=>{
       if (!event.target.matches('[data-fr-form]')) return;
       event.preventDefault();
-      apply({type:'submit'},event.submitter);
+      apply({type:event.target.dataset.frForm==='rename'?'mark-start':'submit'},event.submitter);
     },options);
     draw();
     onEvidence?.(skillId,'introduced');

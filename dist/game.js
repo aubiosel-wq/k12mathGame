@@ -37,6 +37,7 @@
   const fractionRail = window.FractionRail;
   const fractionEvidence = window.createFractionEvidence();
   const fractionSequence = window.FRACTION_SKILL_IDS;
+  const relayReviewSkills = ['3-fractions', '3-equivalence', '4-equivalent'];
   const grades = ['K', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const gradeName = g => String(g) === 'K' ? 'Kindergarten' : 'Grade ' + g;
   const getRealm = l => realms[l.realm - 1];
@@ -151,7 +152,7 @@
     state.realmLessons = parts[2] === 'lessons';
     state.relayRoute = state.page === 'realm' && parts[2] === 'relay';
     state.railWorkshop = state.relayRoute && state.id === '3' && parts[3] === 'workshop';
-    state.fromRailWorkshop = state.page === 'lesson' && parts[2] === 'relay' && fractionRail.has(state.id);
+    state.fromRailWorkshop = state.page === 'lesson' && parts[2] === 'relay' && relayReviewSkills.includes(state.id);
     if (!pages[state.page] && !['lesson', 'realm', 'victory'].includes(state.page))
       state.page = 'map';
     if (['lesson', 'victory'].includes(state.page) && !byId.has(state.id))
@@ -309,7 +310,7 @@
     const back = state.fromRailWorkshop
       ? '<a class="back" href="#realm/3/relay/workshop">' + icon('left', 14) + 'Return to Neri’s rail</a>'
       : '<a class="back" href="#realm/3/lessons">' + icon('left', 14) + 'Fraction Isles lessons</a>';
-    const sequence = fractionSequence.map(id => {
+    const sequence = (state.fromRailWorkshop ? relayReviewSkills : fractionSequence).map(id => {
       const quest = byId.get(id);
       const path = '#lesson/' + id + (state.fromRailWorkshop ? '/relay' : '');
       return '<li>' + (id === l.id ? '<span aria-current="step">' + esc(quest.title) + '</span>' : '<a href="' + path + '">' + esc(quest.title) + '</a>') + '</li>';
@@ -357,7 +358,7 @@
     const levels = {
       introduced: ['Introduced', 'Opened the model.'],
       practiced: ['Practiced', 'Solved a guided model or worked through a correction.'],
-      'independently-demonstrated': ['Independently demonstrated', 'Solved a new transfer problem on the first try without help.']
+      'independently-demonstrated': ['Independently demonstrated', 'Solved fresh transfer problems on the first try without help. Addition and subtraction each need an unaided answer.']
     };
     const records = fractionEvidence.view();
     return '<section class="fraction-evidence" aria-labelledby="fraction-evidence-title">' +

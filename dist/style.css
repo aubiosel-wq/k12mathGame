@@ -1458,11 +1458,14 @@ h3 {
   margin-top:12px;
 }
 
-.fraction-sequence ol,
-.fraction-evidence-path,
 .fraction-evidence-key {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fraction-sequence ol,
+.fraction-evidence-path,
+.fraction-evidence-key {
   gap: .75rem;
   padding: 0;
   margin: 0;
@@ -1470,7 +1473,14 @@ h3 {
 
 .fraction-sequence ol,
 .fraction-evidence-path {
+  display: flex;
+  flex-wrap: wrap;
   list-style: none;
+}
+
+.fraction-sequence li,
+.fraction-evidence-path li {
+  flex: 1 1 8.5rem;
 }
 
 .fraction-sequence {
@@ -1485,6 +1495,10 @@ h3 {
   border-radius: .45rem;
   color: #20443a;
   background: #f7f8f1;
+}
+
+.fraction-sequence li > * {
+  height: 100%;
 }
 
 .fraction-sequence [aria-current="step"] {
@@ -1540,8 +1554,6 @@ h3 {
 }
 
 @media (max-width: 640px) {
-  .fraction-sequence ol,
-  .fraction-evidence-path,
   .fraction-evidence-key {
     grid-template-columns: 1fr;
   }

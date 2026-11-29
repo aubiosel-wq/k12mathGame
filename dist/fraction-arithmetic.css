@@ -1,0 +1,93 @@
+.fa-visuals {
+  display: grid;
+  gap: .7rem;
+}
+.fa-expression {
+  color: #2d5149;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.fa-operands {
+  display: grid;
+  gap: .55rem;
+}
+.fa-unit-note {
+  margin: 0;
+  color: #394f45;
+  font-size: .94rem;
+}
+.fa-operation {
+  margin: 0;
+  min-width: 0;
+  padding: .8rem 1rem;
+  border: 1px solid #c1cbb7;
+  border-radius: .55rem;
+  background: #f5f6eb;
+}
+.fa-operation figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .3rem .8rem;
+}
+.fa-operation p {
+  margin: .35rem 0 0;
+}
+.fa-axis {
+  padding: .5rem .4rem 1.35rem;
+}
+.fa-track {
+  position: relative;
+  height: 1.75rem;
+  border-bottom: 2px solid #566f62;
+}
+.fa-track i,
+.fa-whole-tick {
+  position: absolute;
+  left: var(--at);
+}
+.fa-tick {
+  bottom: -3px;
+  height: .42rem;
+  width: 1px;
+  background: #6d8270;
+}
+.fa-boundary {
+  bottom: -4px;
+  height: .8rem;
+  width: 2px;
+}
+.fa-whole-tick {
+  top: calc(100% + .27rem);
+  transform: translateX(-50%);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.fa-track .fa-jump {
+  bottom: .68rem;
+  left: var(--from);
+  width: var(--width);
+  height: .45rem;
+  border-radius: 3px;
+  background: #9e7144;
+}
+.fa-track .fa-back {
+  background: repeating-linear-gradient(90deg, #9e7144 0 4px, transparent 4px 7px);
+}
+.fa-start,
+.fa-mark {
+  bottom: .56rem;
+  width: .72rem;
+  height: .72rem;
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+.fa-start {
+  border: 2px solid #725c42;
+  background: #f5f6eb;
+}
+.fa-mark {
+  border: 2px solid #e8d494;
+  background: #275a4c;
+}
