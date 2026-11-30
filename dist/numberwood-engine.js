@@ -238,7 +238,7 @@
     let camX=0,camZ=centeredCamera?0:-0.85, sin=Math.sin(yaw),cos=Math.cos(yaw);
     let projectedYaw=Infinity,bands=[],cacheReadyAt=0,nextCache=0;
     let frame=0,dead=false,dirty=true,near=null,hover=null;
-    let nextEntity=null,path=[],direction=null,moving=false;
+    let nextVisit=null,path=[],direction=null,moving=false;
     let lastSaved=0,needsSave=false, lastTick=0,lastPaint=0,walkTime=0;
     let hoverZones=[],groundMark=null,press=null;
     const keys=new Set(),pointers=new Map();
@@ -276,7 +276,7 @@
       }
       if(found!==near){near=found;dirty=true;options.onNear?.(near);}
     }
-    function stopPath() {path=[];nextEntity=null;groundMark=null;}
+    function stopPath() {path=[];nextVisit=null;groundMark=null;}
     function refreshWorld() {
       stopPath();
       graph=makeNavigator(walkable);
@@ -294,25 +294,25 @@
       }
       updateNear();
     }
-    function touchEntity(id) {
+    function touchEntity(id,returnFocus=canvas) {
       const entity=lookup(id);
       if(!entity || distance(player,entity)>2.15 || !graph.clear(player,entity)) return;
       stopPath();moving=false;direction=null;keys.clear();
-      persist(true);options.onInteract?.(id);
+      persist(true);options.onInteract?.(id,returnFocus);
     }
-    function goTo(id) {
+    function goTo(id,returnFocus) {
       const target=lookup(id);
       if(!target) return false;
-      if(distance(player,target)<=1.85 && graph.clear(player,target)) {touchEntity(id);return true;}
+      if(distance(player,target)<=1.85 && graph.clear(player,target)) {touchEntity(id,returnFocus);return true;}
       const next=graph.route(player,{x:target.x,z:target.z});
       if(!next?.length) return false;
-      direction=null;keys.clear();path=next;nextEntity=id;groundMark={x:target.x,z:target.z};dirty=true;
+      direction=null;keys.clear();path=next;nextVisit={id,returnFocus};groundMark={x:target.x,z:target.z};dirty=true;
       return true;
     }
     function interact(){updateNear();if(near)touchEntity(near);}
     function rotate(sign){targetYaw+=Math.sign(sign)*Math.PI/4;dirty=true;needsSave=true;}
     function zoomBy(sign){targetZoom=clamp(targetZoom+Math.sign(sign)*0.18,.75,2);dirty=true;needsSave=true;}
-    function setEntities(next){entities=Array.isArray(next)?next:[];if(nextEntity&&!lookup(nextEntity))stopPath();updateNear();dirty=true;}
+    function setEntities(next){entities=Array.isArray(next)?next:[];if(nextVisit&&!lookup(nextVisit.id))stopPath();updateNear();dirty=true;}
     function setActive(ids){activeIds=new Set(Array.isArray(ids)?ids:ids?[ids]:[]);dirty=true;}
     function move(next){direction=next || null;if(next)stopPath();dirty=true;}
     function toScreen(x,y,z) {return {x:tx+scale*(cos*x-sin*z),y:ty+scale*((sin*x+cos*z)*SIN_PITCH-y*COS_PITCH)};}
@@ -424,12 +424,12 @@
       if(moved){playerYaw=Math.atan2(player.x-prev.x,player.z-prev.z);walkTime+=dt;needsSave=true;dirty=true;}
       if(moving!==moved)dirty=true;
       moving=moved;
-      if(moved||nextEntity)updateNear();
-      const target=lookup(nextEntity);
+      if(moved||nextVisit)updateNear();
+      const target=nextVisit && lookup(nextVisit.id);
       if(target && distance(player,target)<1.5 && graph.clear(player,target)) {
         playerYaw=Math.atan2(target.x-player.x,target.z-player.z);
-        touchEntity(target.id);
-      } else if(!path.length && (groundMark||nextEntity)){stopPath();dirty=true;}
+        touchEntity(target.id,nextVisit.returnFocus);
+      } else if(!path.length && (groundMark||nextVisit)){stopPath();dirty=true;}
       const ease=reduced?1:1-Math.exp(-dt*12);
       const wasYaw=yaw,wasZoom=zoom;
       yaw+= (targetYaw-yaw)*ease;zoom+=(targetZoom-zoom)*ease;
@@ -582,7 +582,7 @@
       const clock=reduced?0:t/1000;
       const dynamic=[];
       emitDynamic(dynamic,art.scenery(clock));
-      if(groundMark && !nextEntity) emitDynamic(dynamic,ring(groundMark.x,groundMark.z,.47,'#fff1b2'));
+      if(groundMark && !nextVisit) emitDynamic(dynamic,ring(groundMark.x,groundMark.z,.47,'#fff1b2'));
       for(const e of entities) {
         const npc=e.type==='npc', station=e.type==='station', active=activeIds.has(e.id);
         if(!station)emitDynamic(dynamic,[shadow(e.x,e.z,npc?.62:.53,npc?.38:.32)]);

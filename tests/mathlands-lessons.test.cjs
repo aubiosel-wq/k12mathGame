@@ -29,6 +29,7 @@ function visit(hash, player) {
   };
   const window = browserModulesWithGlobals({
     document, location: { hash }, localStorage: storage, addEventListener() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     setTimeout(callback) {
       timers.set(++lastTimer, callback);
       return lastTimer;

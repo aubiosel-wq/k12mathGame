@@ -191,22 +191,22 @@
     function clearEncounter() {
       body.onclick = body.oninput = body.onchange = body.onkeydown = null;
     }
-    function meet(id) {
+    function meet(id,returnFocus) {
       const person = people.get(id);
       if (dead || !person || document.querySelector('dialog[open]')) return;
-      if (relayStation?.id === id) return relayStation.onArrive();
+      if (relayStation?.id === id) return relayStation.onArrive(returnFocus);
       open(person.label,`${person.place} · ${person.role}`,portrait(person));
       window.mountInfinityEncounter(id,body,expedition,{close:()=>dialog.close(),update:refresh,travel:requestVisit});
     }
-    function visit(id) {
+    function visit(id,returnFocus=document.activeElement) {
       const person = people.get(id);
       if (!person || dead) return;
       if (scene) {
         canvas.focus({preventScroll:true});
-        if (!scene.goTo(id)) blocked();
+        if (!scene.goTo(id,returnFocus)) blocked();
       } else {
         moved({x:person.x,z:person.z});
-        meet(id);
+        meet(id,returnFocus);
       }
     }
     function requestVisit(id) {
@@ -296,7 +296,7 @@
       if (JSON.stringify(read(runKey)) !== lastSave) syncFromStorage();
     });
     return {
-      visitRelay() { if (relayStation) visit(relayStation.id); },
+      visitRelay(returnFocus) { if (relayStation) visit(relayStation.id,returnFocus); },
       setRelayReward,
       destroy(){
         dead = true;

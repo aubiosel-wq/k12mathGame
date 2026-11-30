@@ -122,25 +122,25 @@
     function plainHeading(heading,name) {
       return '<span class="fi-dialog-icon">'+icon(name,24)+'</span><div><small>Fraction Isles</small><h2 id="fi-dialog-heading">'+heading+'</h2></div>';
     }
-    function meet(id) {
+    function meet(id,returnFocus) {
       const person=byId.get(id);
       if (disposed || !person || document.querySelector('dialog[open]')) return;
-      if (relayStation?.id === id) return relayStation.onArrive();
+      if (relayStation?.id === id) return relayStation.onArrive(returnFocus);
       open(portrait(person)+'<div><small>'+person.place+'</small><h2 id="fi-dialog-heading">'+person.label+' <span>· '+person.role+'</span></h2></div>');
       voyage.station(id,body,{close:()=>dialog.close(), update:refresh, travel:destination=>{
         if (!byId.has(destination)) return;
         nextVisit=destination; dialog.close();
       }});
     }
-    function travel(id) {
+    function travel(id,returnFocus=document.activeElement) {
       const person=byId.get(id);
       if (!person) return;
       if (scene) {
         canvas.focus({preventScroll:true});
-        if (!scene.goTo(id)) blocked();
+        if (!scene.goTo(id,returnFocus)) blocked();
       } else {
         moved({x:person.x,z:person.z});
-        meet(id);
+        meet(id,returnFocus);
       }
     }
     function entriesFor(manifest) {
@@ -232,7 +232,7 @@
       voyage=restore(data); refresh();
     });
     return {
-      visitRelay() { if (relayStation) travel(relayStation.id); },
+      visitRelay(returnFocus) { if (relayStation) travel(relayStation.id,returnFocus); },
       destroy(){
         events.abort(); clearTimeout(messageTimer);
         if (dialog.open) dialog.close();

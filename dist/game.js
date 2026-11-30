@@ -133,6 +133,25 @@
   const state = {
     page: 'map', id: '', search: '', realmFilter: 'all', status: 'all', limit: 24, zoom: 1, feedback: '', picked: null, expanded: false
   };
+  const mobileNavigation = window.matchMedia('(max-width: 680px)');
+  let drawerOpen = false;
+  function setDrawer(open) {
+    drawerOpen = mobileNavigation.matches && open;
+    document.body.classList.toggle('sidebar-open', drawerOpen);
+    $('#sidebar').inert = mobileNavigation.matches && !drawerOpen;
+    $('[data-act="menu"]')?.setAttribute('aria-expanded', String(drawerOpen));
+  }
+  function closeDrawer(restoreFocus = false) {
+    if (!drawerOpen) return;
+    setDrawer(false);
+    if (restoreFocus) $('[data-act="menu"]')?.focus({ preventScroll: true });
+  }
+  mobileNavigation.addEventListener('change', () => {
+    const focusInDrawer = mobileNavigation.matches && $('#sidebar').contains(document.activeElement);
+    setDrawer(false);
+    if (focusInDrawer) $('[data-act="menu"]')?.focus({ preventScroll: true });
+  });
+  setDrawer(false);
   const go = (page, id = '') => {
     const path = '#' + page + (id ? '/' + encodeURIComponent(id) : '');
     if (location.hash === path)
@@ -199,7 +218,7 @@
     const name = ({ realm: realms[Number(state.id) - 1]?.name, lesson: 'Quest', victory: 'Quest complete' })[state.page] || pages[parent][0];
     const lvl = level();
     $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'relay', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') + '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name">' + rankNames[Math.min(lvl - 1, rankNames.length - 1)] + '</div></div></div><div class="rank-track"><i style="width:' + xp() % 250 / 2.5 + '%"></i></div><div class="rank-meta"><span>Level ' + lvl + '</span><span>' + xp() % 250 + ' / 250 XP</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
-    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
+    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="' + drawerOpen + '">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
     document.title = 'Mathlands · ' + name;
   }
   function mapView() {
@@ -464,14 +483,14 @@
       const realm = Number(state.id), exploration = explorations[realm];
       activeRealm = exploration.mount(realmRoot, {
         grade: player.grade,
-        relayStation: state.relayRoute ? {id:relayStops[realm-1],onArrive:()=>activeRelay?.open()} : null,
+        relayStation: state.relayRoute ? {id:relayStops[realm-1],onArrive:returnFocus=>activeRelay?.open(returnFocus)} : null,
         relayReward: realm===6 ? relayReward(relay.view()) : null,
         reducedMotion: player.motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
         onComplete: id => awardExpedition(exploration.key + ':' + id, exploration.completion),
         notify
       });
       activeRelay = window.RelayAtlas.mountRealm(realmRoot,realm,relay,{
-        dedicated:state.relayRoute, visit:()=>activeRealm?.visitRelay(),
+        dedicated:state.relayRoute, visit:returnFocus=>activeRealm?.visitRelay(returnFocus),
         reopen: state.railWorkshop,
         recordPractice: skillId => fractionEvidence.record(skillId, 'practiced'),
         refreshReward:()=>{if(realm===6)activeRealm?.setRelayReward(relayReward(relay.view()));}
@@ -556,7 +575,7 @@
     }
     const b = e.target.closest('button');
     if (e.target.id === 'shade') {
-      document.body.classList.remove('sidebar-open');
+      closeDrawer(true);
       return;
     }
     if (!b || b.disabled)
@@ -564,7 +583,7 @@
     const d = b.dataset;
     if (d.go) {
       clearList();
-      document.body.classList.remove('sidebar-open');
+      closeDrawer();
       go(d.go);
       return;
     }
@@ -630,7 +649,11 @@
           readLesson(l);
         break;
       case 'menu':
-        document.body.classList.toggle('sidebar-open');
+        if (drawerOpen) closeDrawer(true);
+        else {
+          setDrawer(true);
+          if (drawerOpen) $('#sidebar .brand')?.focus({ preventScroll: true });
+        }
         break;
       case 'close-dialog':
         $('#dialog').close();
@@ -689,8 +712,10 @@
     player.motion = data.has('motion');
     save();
     $('#dialog').close();
-    document.body.classList.remove('sidebar-open');
+    const restoreMenu = drawerOpen;
+    closeDrawer();
     render();
+    if (restoreMenu) $('[data-act="menu"]')?.focus({ preventScroll: true });
     notify('Settings saved for ' + player.name + '.');
   });
   document.addEventListener('change', e => {
@@ -718,13 +743,14 @@
     }
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (state.expanded) {
-        state.expanded = false;
-        applyZoom();
-        $('[data-act="expand"]')?.focus();
-      }
-      document.body.classList.remove('sidebar-open');
+    if (e.key !== 'Escape' || e.defaultPrevented || $('dialog[open]')) return;
+    if (drawerOpen) {
+      e.preventDefault();
+      closeDrawer(true);
+    } else if (state.expanded) {
+      state.expanded = false;
+      applyZoom();
+      $('[data-act="expand"]')?.focus();
     }
   });
   window.addEventListener('storage', event => {
@@ -740,7 +766,7 @@
     state.expanded = false;
     state.feedback = '';
     state.picked = null;
-    document.body.classList.remove('sidebar-open');
+    closeDrawer();
     window.scrollTo(0, 0);
     render();
     if (!$('dialog[open]'))

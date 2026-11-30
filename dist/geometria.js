@@ -176,22 +176,22 @@
     function clearWorkshopEvents() {
       body.onclick = body.oninput = body.onchange = body.onkeydown = null;
     }
-    function meet(id) {
+    function meet(id,returnFocus) {
       const person = people.get(id);
       if (!person || disposed || document.querySelector('dialog[open]')) return;
-      if (relayStation?.id === id) return relayStation.onArrive();
+      if (relayStation?.id === id) return relayStation.onArrive(returnFocus);
       open(person.label,`${person.place} · ${person.role}`,portrait(person));
       expedition.station(id,body,{close:()=>dialog.close(), update:refresh, travel:requestVisit});
     }
-    function visit(id) {
+    function visit(id,returnFocus=document.activeElement) {
       const person = people.get(id);
       if (!person || disposed) return;
       if (scene) {
         canvas.focus({preventScroll:true});
-        if (!scene.goTo(id)) blocked();
+        if (!scene.goTo(id,returnFocus)) blocked();
       } else {
         moved({x:person.x,z:person.z});
-        meet(id);
+        meet(id,returnFocus);
       }
     }
     function requestVisit(id) {
@@ -285,7 +285,7 @@
       refresh();
     });
     return {
-      visitRelay() { if (relayStation) visit(relayStation.id); },
+      visitRelay(returnFocus) { if (relayStation) visit(relayStation.id,returnFocus); },
       destroy(){
         disposed = true;
         events.abort();

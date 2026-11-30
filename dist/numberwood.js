@@ -159,11 +159,11 @@
       if (!modal.open) modal.showModal();
       modal.scrollTop = 0;
     }
-    function interact(id) {
+    function interact(id,returnFocus) {
       if (stopped || modal.open || document.querySelector('dialog[open]')) return;
       const target = view.entities.find(entity => entity.id === id);
       if (!target) return;
-      if (relayStation?.id === id) return relayStation.onArrive();
+      if (relayStation?.id === id) return relayStation.onArrive(returnFocus);
       const result = quests.interact(id);
       refresh();
       if (result?.dialog && target.type === 'npc') {
@@ -172,12 +172,12 @@
         quests.dialog(body, closeModal, refresh);
       } else if (result?.message) showMessage(result.message);
     }
-    function travel(id) {
+    function travel(id,returnFocus=document.activeElement) {
       if (!id) return;
       if (scene) {
         canvas.focus({preventScroll:true});
-        if (!scene.goTo(id)) showMessage('Try walking back to the village path.');
-      } else interact(id);
+        if (!scene.goTo(id,returnFocus)) showMessage('Try walking back to the village path.');
+      } else interact(id,returnFocus);
     }
     function log() {
       openModal('Village quest log', 'Numberwood');
@@ -272,7 +272,7 @@
     });
     listen(window, 'pagehide', () => { if (lastPosition) save(positionKey, lastPosition); });
     return {
-      visitRelay() { if (relayStation) travel(relayStation.id); },
+      visitRelay(returnFocus) { if (relayStation) travel(relayStation.id,returnFocus); },
       destroy() {
         stopped = true;
         abort.abort();

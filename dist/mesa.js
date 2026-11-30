@@ -143,10 +143,10 @@
       if (!modal.open) modal.showModal();
       modal.scrollTop = 0;
     }
-    function stationReached(id) {
+    function stationReached(id,returnFocus) {
       const station = stationById.get(id);
       if (disposed || !station || document.querySelector('dialog[open]')) return;
-      if (relayStation?.id === id) return relayStation.onArrive();
+      if (relayStation?.id === id) return relayStation.onArrive(returnFocus);
       if (id === 'depot' && snapshot.planks < 3) {blocked(id);return;}
       showDialog(station);
       expedition.station(id,dialogBody,{close:hideDialog,update:refresh,carryToCamp(){
@@ -161,16 +161,16 @@
       message(text);
       if (stage.hidden) options.notify(text);
     }
-    function travel(id) {
+    function travel(id,returnFocus=document.activeElement) {
       if (!stationById.has(id)) return;
       if (id === 'depot' && snapshot.planks < 3) {blocked(id);return;}
       if (scene) {
         canvas.focus({preventScroll:true});
-        if (!scene.goTo(id)) blocked(id);
+        if (!scene.goTo(id,returnFocus)) blocked(id);
       } else {
         const station = stationById.get(id);
         moved({...station,yaw:lastPosition?.yaw,zoom:lastPosition?.zoom});
-        stationReached(id);
+        stationReached(id,returnFocus);
       }
     }
     function showLog() {
@@ -260,7 +260,7 @@
       hideDialog(); expedition=restore(data); refresh();
     });
     return {
-      visitRelay() { if (relayStation) travel(relayStation.id); },
+      visitRelay(returnFocus) { if (relayStation) travel(relayStation.id,returnFocus); },
       destroy() {
         events.abort();if(modal.open)modal.close();
         scene?.destroy();disposed=true;

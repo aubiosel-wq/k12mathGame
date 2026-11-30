@@ -71,7 +71,7 @@
 .ra-brief p {font-size:.89rem;color:#505b4f;line-height:1.4}
 .ra-brief-actions {display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap;justify-content:flex-end}
 .ra-free {display:inline-block;margin:6px 0 0 4px}
-.ra-dialog {width:min(620px,95vw);max-width:620px;max-height:min(91dvh,900px);margin:auto;padding:0;border:1px solid #a9a18a;border-radius:12px;color:var(--ra-ink);background:#fffdf4;overflow-y:auto}
+.ra-dialog {--ra-dialog-padding:clamp(14px,2.5vw,22px);width:min(620px,95vw);max-width:620px;max-height:min(91dvh,900px);margin:auto;padding:0;border:1px solid #a9a18a;border-radius:12px;color:var(--ra-ink);background:#fffdf4;overflow-y:auto}
 .ra-dialog::backdrop {background:#162539c7}
 .ra-dialog-head {display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #cfccba;background:linear-gradient(115deg,#e2e4da,#ede6d5)}
 .ra-dialog-head>div {flex:1;min-width:0}
@@ -85,7 +85,16 @@
 .ra-face-5 {background-image:url('assets/geometria-crew.jpg');background-position:center}
 .ra-face-6 {background-image:url('assets/infinity-crew.jpg');background-position:right}
 .ra-dialog-close {flex:none;align-self:flex-start;display:grid;place-items:center;width:32px;height:32px;border:1px solid #aaa893;border-radius:50%;background:#fffaed}
-.ra-dialog-body {padding:clamp(14px,2.5vw,22px)}
+.ra-dialog-body {padding:var(--ra-dialog-padding)}
+.ra-orin-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
+.ra-orin-dialog .ra-dialog-head {flex:none}
+.ra-orin-dialog .ra-dialog-body {display:flex;flex-direction:column;min-height:0;overflow:auto;padding:0}
+.ra-orin-dialog .rqe {padding:var(--ra-dialog-padding)}
+.ra-orin-dialog .rqe-orin {display:flex;flex-direction:column;min-height:0;padding:0}
+.rqe-orin-body {min-height:0;overflow:auto;padding:var(--ra-dialog-padding);scroll-padding-block:8px}
+.rqe-orin-footer {flex:none;padding:12px var(--ra-dialog-padding);border-top:1px solid #cfccba;background:#fffdf4}
+.rqe-orin-footer .rqe-actions {margin:0}
+.rqe-orin-footer .rqe-feedback:not(:empty) {margin:0 0 .5rem}
 @media (max-width:900px) {
   .ra-hero-copy {max-width:70%}.ra-start fieldset {display:grid;gap:7px}
   .ra-start legend {float:none;margin-bottom:6px}

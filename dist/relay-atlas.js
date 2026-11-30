@@ -121,7 +121,7 @@
     }
     function close() { if(modal?.open)modal.close(); }
     function buildDialog() {
-      modal=document.createElement('dialog');modal.className='ra-dialog';
+      modal=document.createElement('dialog');modal.className='ra-dialog'+(n===4?' ra-orin-dialog':'');
       modal.setAttribute('aria-labelledby','ra-dialog-heading');
       modal.innerHTML='<div class="ra-dialog-head"><span class="ra-face ra-face-'+n+'" aria-hidden="true"></span>'+
         '<div><span>'+ (s.at===s.host?'Measure Mesa':escape(s.at))+' · '+title+'</span><h2 id="ra-dialog-heading">'+escape(s.host)+'</h2></div>'+
@@ -135,8 +135,10 @@
         if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom)close();
       },{signal:controller.signal});
       modal.addEventListener('close',()=>{
-        encounter?.destroy();encounter=null;body.replaceChildren();
-        if(origin?.isConnected)origin.focus({preventScroll:true});
+        if(modal.open || !encounter)return;
+        encounter.destroy();encounter=null;body.replaceChildren();
+        const returnTarget=origin?.isConnected ? origin : bar.querySelector('[data-ra-visit], .ra-brief-actions > .ra-button');
+        returnTarget?.focus({preventScroll:true});
         origin=null;
       },{signal:controller.signal});
     }
@@ -145,6 +147,7 @@
       const view=relay.view();
       if(!view.started && n===1)relay.start(view.design||'firefly');
       if(!modal)buildDialog();
+      encounter?.destroy();
       origin=returnFocus||document.activeElement;
       encounter=window.mountRelayEncounter(body,n,relay,{close,recordPractice,update:()=>{
         refresh();
@@ -153,8 +156,9 @@
       modal.showModal();modal.scrollTop=0;
     }
     bar.addEventListener('click',event=>{
-      if(event.target.closest('[data-ra-visit]')) {
-        if(typeof visit==='function')visit();else open();
+      const opener=event.target.closest('[data-ra-visit]');
+      if(opener) {
+        if(typeof visit==='function')visit(opener);else open(opener);
       }
     },{signal:controller.signal});
     refresh();

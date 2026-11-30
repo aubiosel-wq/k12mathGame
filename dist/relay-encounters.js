@@ -191,13 +191,19 @@
     function draw(focus) {
       const v=relay.view(),active=v.started&&v.activeRealm===realm;
       const hintOpen=element.querySelector('.rqe-hint')?.open;
-      const content=active?'<h3>'+titles[realm]+'</h3>'+tasks[realm](v,ui)+
-        '<div class="rqe-actions"><button type="button" class="rqe-submit" data-rqe="submit">'+submits[realm]+'</button></div>':receipt(realm,v);
+      const scrollTop=element.querySelector('.rqe-orin-body')?.scrollTop;
+      const content=active?'<h3>'+titles[realm]+'</h3>'+tasks[realm](v,ui):receipt(realm,v);
+      const submit=active?'<div class="rqe-actions"><button type="button" class="rqe-submit" data-rqe="submit">'+submits[realm]+'</button></div>':'';
       const support=active && realm===3 ? fractionHelp() : '';
-      element.innerHTML='<section class="rqe">'+content+'<p class="rqe-feedback'+(isError?' rqe-error':'')+'" role="status" tabindex="-1">'+esc(feedback)+'</p>'+support+'</section>';
+      const status='<p class="rqe-feedback'+(isError?' rqe-error':'')+'" role="status" tabindex="-1">'+esc(feedback)+'</p>';
+      element.innerHTML=active && realm===4 ?
+        '<section class="rqe rqe-orin"><div class="rqe-orin-body">'+content+'</div><footer class="rqe-orin-footer">'+status+submit+'</footer></section>' :
+        '<section class="rqe">'+content+submit+status+support+'</section>';
       const hintNode=element.querySelector('.rqe-hint');
       if(hintNode&&hintOpen)hintNode.open=true;
-      if(focus)element.querySelector(focus)?.focus({preventScroll:realm!==3});
+      const scrollBody=element.querySelector('.rqe-orin-body');
+      if(scrollBody && scrollTop!==undefined)scrollBody.scrollTop=scrollTop;
+      if(focus)element.querySelector(focus)?.focus({preventScroll:realm!==3 && realm!==4});
     }
     function remember(n,key,node) {
       const result=relay.setDraft(realm,key,n);
@@ -244,7 +250,7 @@
       }
       feedback=result?.message||'';isError=result?.ok===false;
       if(result?.ok && action==='submit')focus=realm===6?'[data-rqe="close"]':'.rqe-route';
-      if(isError && realm===3 && action==='submit')focus='.rqe-feedback';
+      if(isError && (realm===3 || realm===4) && action==='submit')focus='.rqe-feedback';
       if(result?.ok && action==='test' && relay.view().trials.length===4)focus='[data-rqe="venue-terrace"]';
       update?.();draw(focus);
     };
