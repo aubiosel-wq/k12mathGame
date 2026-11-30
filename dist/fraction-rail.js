@@ -29,6 +29,8 @@
       story: 'Neri has marked three fourths of the lantern rail. A second crew measures in eighths, so they need another name for the same mark.',
       direction: 'Split every fourth into two equal spaces. Keep an eye on the mark as the cut lines move. Write its fraction in eighths.',
       rule: 'A smaller unit takes more pieces to cover the same length. Two fractions are equivalent when their marks land at the same point on the same number line. When the spaces match in size, more spaces reach farther.',
+      requiresDenominator: true,
+      suppliesDenominator: true,
       transfers: [
         ['A ribbon stripe covers 1/3 of the ribbon. The same ribbon is divided into six equal sections. How many sixths does the stripe cover?', 2, 6],
         ['A flag pattern covers 2/5 of the flag. The same flag is divided into ten equal strips. How many tenths does the pattern cover?', 4, 10],
@@ -44,6 +46,7 @@
       story: 'Lantern crew A needs 3/4 of a rail. Crew B needs 2/3 of an identical rail. The crews want to compare their cuts using a single unit.',
       direction: 'Split both rails into twelfths. Write crew A’s fraction in twelfths and compare the two marked lengths.',
       rule: 'Multiply the numerator and denominator by the same factor. The new unit is smaller, and you use more of it. With both wholes and denominators matching, compare the numerators.',
+      requiresDenominator: true,
       transfers: [
         ['Two water tanks hold the same amount when full. Tank A is 2/3 full and Tank B is 7/12 full. Write A’s level in twelfths and compare the levels.', 8, 12, 'greater'],
         ['Two signal ropes have the same length. Rope A is dyed over 3/5 of its length. Rope B is dyed over 7/10. Write A’s share in tenths and compare the dyed lengths.', 6, 10, 'less'],
@@ -55,11 +58,16 @@
       hint: 'Use the same multiplier on both numbers to rename A. Compare the numerators when both fractions use the same denominator.'
     }
   ];
+  const practiceGoals = [
+    {numerator:3, denominator:4},
+    {numerator:6, denominator:8, requiresDenominator:true},
+    {numerator:9, denominator:12, requiresDenominator:true, comparison:'greater'}
+  ];
   const choices = [['less', 'A is less'], ['equal', 'A and B are equal'], ['greater', 'A is greater']];
   const partOptions = [[1, 2, 3, 4, 6], [4, 8, 12], [4, 8, 12]];
   const phases = ['practice', 'repair', 'ready', 'transfer', 'complete'];
   const issues = ['reference', 'unequal', 'reversed', 'position', 'repartition', 'comparison', 'notation', 'incomplete',
-    'common-unit', 'renamed', 'step', 'added-denominators'];
+    'common-unit', 'renamed', 'step', 'added-denominators', 'zero-denominator', 'wrong-form'];
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -72,8 +80,11 @@
     return value!=='' && value!=null && Number.isInteger(number) && number>=0 && number<=max ? String(number) : '';
   }
   const isPractice = state => state.phase === 'practice' || state.phase === 'repair';
-  const goal = index => index === 0 ? [3, 4] : index === 1 ? [6, 8] : [9, 12, 'greater'];
-  const transfer = (index, state) => tasks[index].transfers[state.transferIndex % tasks[index].transfers.length];
+  function transfer(index,state) {
+    const {transfers,requiresDenominator,suppliesDenominator}=tasks[index];
+    const [question,numerator,denominator,comparison]=transfers[state.transferIndex%transfers.length];
+    return {question,numerator,denominator,comparison,requiresDenominator,suppliesDenominator};
+  }
   const mathTask = id => arithmetic?.tasks[id];
   const scalingTask = id => scaling?.tasks[id];
   const plotTask = id => plots?.tasks[id];
@@ -81,6 +92,28 @@
   const splitOptions = [1,2,3,4,5,6];
   const isOperation = (value,index) => value.operation === (index===0?'add':'subtract');
   const operationName = index => index===0?'addition':'subtraction';
+
+  function gradeFraction(problem,state) {
+    const rawDenominator=problem.wholeAnswer?1:problem.suppliesDenominator?problem.denominator:state.denominator;
+    if (rawDenominator==='') return 'incomplete';
+    const denominator=Number(rawDenominator);
+    if (denominator===0) return 'zero-denominator';
+    if (state.numerator==='') return 'incomplete';
+    // Field values and expected counts are bounded integers, so these products are exact.
+    if (Number(state.numerator)*problem.denominator!==denominator*problem.numerator) return 'notation';
+    return problem.requiresDenominator && denominator!==problem.denominator ? 'wrong-form' : '';
+  }
+
+  function fractionInputFeedback(issue,denominator) {
+    if (issue==='incomplete') return 'Enter your answer before checking.';
+    if (issue==='zero-denominator') return 'The denominator must be greater than zero.';
+    if (issue==='wrong-form') {
+      const units=['','','halves','thirds','quarters','fifths','sixths','sevenths','eighths','ninths','tenths','elevenths','twelfths'];
+      const unit=units[denominator];
+      const form=unit?'in '+unit+', using '+denominator+' as the denominator':'with a denominator of '+denominator;
+      return 'That amount is correct. Rewrite it '+form+'.';
+    }
+  }
 
   function commonOptions(example) {
     if (example.denominatorOptions) return example.denominatorOptions;
@@ -180,11 +213,11 @@
     const {parts,marked,numerator,denominator} = state;
     if (parts%example.left[1] || parts%example.right[1]) return 'common-unit';
     if (marked===null) return 'renamed';
-    if (numerator && Number(denominator)===example.left[1]+example.right[1] && Number(denominator)!==parts)
-      return 'added-denominators';
     if (marked!==unitCounts(example,parts).end) return 'step';
-    if (!numerator || !denominator) return 'incomplete';
-    return Number(numerator)===marked && Number(denominator)===parts ? '' : 'notation';
+    const issue=gradeFraction({numerator:marked,denominator:parts,requiresDenominator:true},state);
+    if (issue==='notation' && numerator && Number(denominator)===example.left[1]+example.right[1] && Number(denominator)!==parts)
+      return 'added-denominators';
+    return issue;
   }
 
   function arithmeticFeedback(issue,example,state) {
@@ -197,7 +230,7 @@
       'added-denominators':'The spaces keep their size as you move. Keep the denominator and combine the counts of those units.',
       incomplete:'Enter the number of marked units and how many of those units make one whole.',
       notation:'The mark counts the units from zero. Keep '+state.parts+' on the bottom because '+state.parts+' of those units fill one whole.'
-    })[issue];
+    })[issue] || fractionInputFeedback(issue,state.parts);
   }
 
   function resetTransfer(state,fresh) {
@@ -216,18 +249,15 @@
 
   function checkArithmeticTransfer(task,state) {
     const {problem} = arithmeticProblem(task,state);
-    if (!state.numerator || Number(state.denominator)<1) {
-      state.feedback='Enter a numerator and a positive denominator before checking.';
-      state.error=true;
+    const issue=gradeFraction(problem,state);
+    state.error=!!issue;
+    if (issue==='incomplete' || issue==='zero-denominator') {
+      state.feedback=fractionInputFeedback(issue,problem.denominator);
       return {};
     }
     state.attempts=Math.min(24,state.attempts+1);
-    const equivalent=Number(state.numerator)*problem.denominator === Number(state.denominator)*problem.numerator;
-    const correct=equivalent && (!problem.requiresDenominator || Number(state.denominator)===problem.denominator);
-    state.error=!correct;
-    if (!correct) {
-      state.feedback=equivalent ?
-        'That amount is correct. Write it with '+problem.denominator+' equal parts per whole so it uses the requested unit.' :
+    if (issue) {
+      state.feedback=fractionInputFeedback(issue,problem.denominator) ||
         'Check whether the amount should grow or shrink. Work again in a single size of part, or choose a fresh problem.';
       return {};
     }
@@ -343,18 +373,13 @@
       return example.operation==='share' ? 'Mark one equal share to see what a single person gets.' :
         'Keep packing one equal piece until the entire starting length is used.';
     }
-    if (!checksFractionAnswer(goal,state)) {
-      return goal.wholeAnswer ?
+    const issue=gradeFraction(goal,state);
+    if (issue) {
+      return fractionInputFeedback(issue,goal.denominator) || (goal.wholeAnswer ?
         'Count how many equal pieces have been packed. This answer is a count of pieces.' :
-        'Read the marked length as a fraction of the full lantern rail. The result uses the same whole as the starting mark.';
+        'Read the marked length as a fraction of the full lantern rail. The result uses the same whole as the starting mark.');
     }
     return '';
-  }
-
-  function checksFractionAnswer(problem,state) {
-    const denominator=problem.wholeAnswer?1:Number(state.denominator);
-    return state.numerator!=='' && denominator>0 &&
-      Number(state.numerator)*problem.denominator===denominator*problem.numerator;
   }
 
   function freshProblem(task,state) {
@@ -378,16 +403,17 @@
       focus='feedback';
     } else if (state.phase==='transfer' && action.type==='submit') {
       const {problem}=freshProblem(task,state);
+      const issue=gradeFraction(problem,state);
       focus='feedback';
-      if (!state.numerator || (!problem.wholeAnswer && Number(state.denominator)<1)) {
-        state.feedback='Enter your answer before checking.';
-        state.error=true;
+      state.error=!!issue;
+      if (issue==='incomplete' || issue==='zero-denominator') {
+        state.feedback=fractionInputFeedback(issue,problem.denominator);
         return {state,focus};
       }
       state.attempts=Math.min(24,state.attempts+1);
-      state.error=!checksFractionAnswer(problem,state);
-      if (state.error) {
-        state.feedback=wrongMessage+' Try again for practice or choose a fresh problem.';
+      if (issue) {
+        state.feedback=fractionInputFeedback(issue,problem.denominator) ||
+          wrongMessage+' Try again for practice or choose a fresh problem.';
       } else {
         const independent=!state.aided && state.attempts===1;
         state.phase='complete';
@@ -444,10 +470,12 @@
       numerator:total,
       denominator:example.parts*(share?state.plotPlaced.length:1)
     };
-    state.error=!checksFractionAnswer(result,state);
-    if (state.error) {
-      state.feedback=share ? 'Divide the combined length by the number of pieces plotted.' :
-        'Count every X. Each X adds one piece of the fraction written below it.';
+    const issue=gradeFraction(result,state);
+    state.error=!!issue;
+    if (issue) {
+      state.feedback=fractionInputFeedback(issue,result.denominator) || (share ?
+        'Divide the combined length by the number of pieces plotted.' :
+        'Count every X. Each X adds one piece of the fraction written below it.');
       return {state,focus:'feedback'};
     }
     if (!share) {
@@ -504,21 +532,23 @@
   }
 
   function diagnosePractice(index, state) {
-    const [n, d, comparison] = goal(index);
+    const problem = practiceGoals[index];
+    const {numerator:n, denominator:d, comparison} = problem;
     if (state.reference !== 'full') return 'reference';
     if (state.spacing !== 'equal') return 'unequal';
     if (state.numerator && state.denominator && Number(state.numerator) === d && Number(state.denominator) === n) return 'reversed';
     if (state.issue === 'reversed' && (!state.repairedTop || !state.repairedBottom)) return 'reversed';
     if (state.parts !== d) return 'repartition';
     if (index === 0 && state.marked !== n) return 'position';
-    if (!state.numerator || !state.denominator || (comparison && !state.comparison)) return 'incomplete';
-    if (Number(state.numerator) !== n || Number(state.denominator) !== d) return 'notation';
+    const issue = gradeFraction(problem,state);
+    if (issue) return issue;
+    if (comparison && !state.comparison) return 'incomplete';
     if (comparison && state.comparison !== comparison) return 'comparison';
     return '';
   }
 
   function feedbackFor(issue, index) {
-    const [, d] = goal(index);
+    const {denominator:d} = practiceGoals[index];
     const messages = {
       reference: 'Your reference ends before the lantern rail ends. Select the full lantern rail. The 0 and 1 marks must describe that same whole.',
       unequal: 'Those spaces have different lengths. Space the cuts equally, then check how many equal parts span the whole rail.',
@@ -530,7 +560,7 @@
       notation: 'Count the marked spaces for the numerator and all '+d+' equal spaces for the denominator.',
       incomplete: 'Enter the fraction and make any required comparison, then try again.'
     };
-    return messages[issue];
+    return messages[issue] || fractionInputFeedback(issue,d);
   }
 
   function transition(skillId, saved, action) {
@@ -605,19 +635,23 @@
       state.error = false;
       focus = 'feedback';
     } else if (action.type === 'submit' && state.phase === 'transfer') {
-      const [, n, d, comparison] = transfer(index, state);
-      const denominator = index === 1 ? d : Number(state.denominator);
-      if (!state.numerator || (index !== 1 && !state.denominator) || (comparison && !state.comparison)) {
-        state.feedback = 'Enter your answer before checking.';
+      const problem = transfer(index, state);
+      const {numerator:n, denominator:d, comparison, suppliesDenominator} = problem;
+      const issue = gradeFraction(problem,state);
+      const missingComparison = comparison && !state.comparison;
+      if (issue === 'incomplete' || issue === 'zero-denominator' || missingComparison) {
+        state.feedback = fractionInputFeedback(issue === 'zero-denominator' ? issue : 'incomplete',d);
         state.error = true;
       } else {
         state.attempts = Math.min(24, state.attempts+1);
-        const correct = Number(state.numerator) === n && denominator === d && (!comparison || state.comparison === comparison);
-        state.error = !correct;
-        if (!correct) {
-          state.feedback = index !== 1 && Number(state.numerator) === d && denominator === n ?
+        state.error = !!issue || (!!comparison && state.comparison !== comparison);
+        if (state.error) {
+          const reversed = issue === 'notation' && !suppliesDenominator &&
+            Number(state.numerator) === d && Number(state.denominator) === n;
+          state.feedback = fractionInputFeedback(issue,d) || (reversed ?
             'The counts are switched. The bottom number names the equal parts in one whole.' :
-            'This answer needs another look. Try again for practice or choose a new problem.';
+            issue ? 'Check that your fraction names the same part of the whole. Try again or choose a new problem.' :
+              'Your fraction is correct. Check which amount is greater, or whether they are equal.');
         } else {
           const independent = !state.aided && state.attempts === 1;
           state.phase = 'complete';
@@ -743,10 +777,10 @@
   }
 
   function transferPage(index, state) {
-    const [question,,d] = transfer(index,state);
+    const {question,denominator,comparison,suppliesDenominator} = transfer(index,state);
     return '<h2 data-fr-focus="prompt" tabindex="-1">Try on your own</h2><p>'+question+'</p>'+
       (state.transferIndex>=tasks[index].transfers.length?'<p>These problems are now available for practice.</p>':'')+
-      '<form data-fr-form>'+fractionAnswer(state,index===1?d:null,index===2)+
+      '<form data-fr-form>'+fractionAnswer(state,suppliesDenominator?denominator:null,!!comparison)+
       '<button type="submit" class="fr-primary">Check my answer</button></form>'+feedback(state)+
       '<div class="fr-step">'+control('hint','Get a hint')+
       (state.aided || state.attempts>0 ? control('another-transfer','Try a new problem') : '')+'</div>';
@@ -772,7 +806,8 @@
     return '<h2 data-fr-focus="prompt" tabindex="-1">'+escape(example.title)+'</h2><p>'+escape(example.story)+'</p><p>'+
       escape(example.direction)+'</p>'+repartition+arithmeticWorkspace(example,state,whole)+rename+feedback(state)+move+
       '<p class="fr-rule">'+escape(task.rule)+'</p>'+
-      '<form data-fr-form="answer">'+fractionAnswer(state,null,false)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
+      '<form data-fr-form="answer"><p>Write the result with '+state.parts+' as the denominator, using the rail’s current unit.</p>'+
+      fractionAnswer(state,null,false)+'<button type="submit" class="fr-primary">Check the rail</button></form>';
   }
 
   function arithmeticPage(task,state,whole,review) {

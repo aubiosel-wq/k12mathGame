@@ -17,7 +17,7 @@ const cases = [
     skillId: '5-fraction-add',
     practice: [[3, 2, 6], [9, -2, 12]],
     first: [[11, 12], [7, 12]],
-    fresh: [[7, 10], [5, 12]]
+    fresh: [[14, 20], [10, 24]]
   }
 ];
 
@@ -181,6 +181,9 @@ test('denominators name rail units throughout the like-denominator repair', () =
   assert.equal(work.state.marked, 5);
   assert.equal(work.state.parts, 4);
   assert.equal(work.status, 'introduced');
+  work.answer(10, 8);
+  assert.equal(work.state.issue, 'wrong-form');
+  assert.match(work.state.feedback, /correct.*in quarters/);
   work.answer(5, 4);
   assert.equal(work.state.phase, 'ready');
 });
@@ -229,7 +232,7 @@ test('equivalent length alone is insufficient when the transfer names a specific
   work.answer(3, 4);
   assert.equal(work.state.error, true);
   assert.equal(work.state.phase, 'transfer');
-  assert.match(work.state.feedback, /8 equal parts per whole/);
+  assert.match(work.state.feedback, /correct.*in eighths.*8 as the denominator/);
   assert.deepEqual(snapshot(work.state.operationEvidence), [2, 0]);
   work.answer(6, 8);
   assert.deepEqual(snapshot(work.state.operationEvidence), [2, 1]);

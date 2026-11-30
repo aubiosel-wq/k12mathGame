@@ -47,6 +47,37 @@ async function fraction(page, numerator, denominator) {
   }
 }
 
+test('the bracelet transfer accepts 4/10 after completing the ramp', async ({ page }) => {
+  await page.goto('/#lesson/3-fractions');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const complete = page.getByRole('heading', { name: 'Transfer complete' });
+  await page.getByRole('combobox', { name: 'Number of spaces' }).selectOption('4');
+  await button('Place mark after 3 spaces').click();
+  await fraction(page, 3, 4);
+  await button('Check the rail').click();
+  await button('Try on your own').click();
+
+  await expect(page.getByText(/supply ramp/)).toBeVisible();
+  await fraction(page, 5, 6);
+  await button('Check my answer').click();
+  await expect(complete).toBeVisible();
+  await button('Try a new problem').click();
+
+  await expect(page.getByText(/bracelet/)).toBeVisible();
+  await fraction(page, 4, 0);
+  await button('Check my answer').click();
+  const denominator = page.getByRole('spinbutton', { name: 'Denominator', exact: true });
+  await expect(denominator).toBeFocused();
+  expect(await denominator.evaluate(input => input.validity.rangeUnderflow && Boolean(input.validationMessage))).toBe(true);
+  await expect(complete).toBeHidden();
+  await fraction(page, 4, 10);
+  await button('Check my answer').click();
+  await expect(complete).toBeVisible();
+  await page.reload();
+  await expect(complete).toBeVisible();
+  await expect(page.locator('.head-stat.xp')).toContainText('50 XP');
+});
+
 test.describe('fraction sequence at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -90,7 +121,7 @@ test.describe('fraction sequence at 390 px', () => {
     await expect(page.getByText(/supply ramp/)).toBeVisible();
     await button('Get a hint').press('Enter');
     await page.reload();
-    await fraction(page, 5, 6);
+    await fraction(page, 10, 12);
     await button('Check my answer').press('Enter');
     await expect(feedback).toContainText('Try a new problem');
     await expect(page.locator('.head-stat.xp')).toContainText('50 XP');
@@ -102,7 +133,7 @@ test.describe('fraction sequence at 390 px', () => {
     await button('Open quest').press('Enter');
     await button('Try a new problem').press('Enter');
     await expect(page.getByText(/bracelet/)).toBeVisible();
-    await fraction(page, 2, 5);
+    await fraction(page, 4, 10);
     await button('Check my answer').press('Enter');
     await expect(feedback).toContainText('demonstrated this skill independently');
     await page.keyboard.press('Enter');
@@ -135,8 +166,13 @@ test.describe('fraction sequence at 390 px', () => {
     await page.getByRole('button', { name: 'Use twelfths' }).press('Enter');
     await expect(page.locator('[data-fr-model]').first().getByText('9/12', { exact: true })).toBeVisible();
     await expect(page.locator('[data-fr-model]').last().getByText('8/12', { exact: true })).toBeVisible();
-    await fraction(page, 9, 12);
+    await fraction(page, 3, 4);
     await page.getByRole('combobox', { name: 'Compare A and B' }).press('End');
+    await page.getByRole('button', { name: 'Check the rail' }).press('Enter');
+    const feedback = page.locator('[data-fr-focus="feedback"]');
+    await expect(feedback).toBeFocused();
+    await expect(feedback).toContainText(/correct.*in twelfths/);
+    await fraction(page, 9, 12);
     await page.getByRole('button', { name: 'Check the rail' }).press('Enter');
     await page.getByRole('button', { name: 'Try on your own' }).press('Enter');
     await expect(page.getByText(/water tanks/)).toBeVisible();
