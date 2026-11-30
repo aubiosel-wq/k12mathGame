@@ -115,7 +115,7 @@
       if (!dialog.open) origin=document.activeElement;
       title.innerHTML=header;
       body.replaceChildren();
-      body.onclick=body.oninput=body.onchange=null;
+      body.onclick=body.oninput=body.onchange=body.onsubmit=null;
       if (!dialog.open) dialog.showModal();
       dialog.scrollTop=0;
     }
@@ -216,7 +216,7 @@
       }
     });
     listen(dialog,'close',()=>{
-      body.onclick=body.oninput=body.onchange=null;
+      body.onclick=body.oninput=body.onchange=body.onsubmit=null;
       if (origin?.isConnected) origin.focus({preventScroll:true});
       origin=null;
       const destination=nextVisit;

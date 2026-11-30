@@ -12,6 +12,8 @@
     ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const bounded = (number, low, high) => Math.max(low, Math.min(high, number));
   const whole = (number, low, high) => bounded(Math.round(Number(number) || 0),low,high);
+  const fractionLimit = 999;
+  const answerControl = '[data-iw-fraction="numerator"],[data-iw-range],[data-iw-choice]';
   const button = (action, label, primary=false) =>
     '<button type="button" class="iw-button'+(primary?' iw-primary':'')+'" data-iw-action="'+action+'">'+escape(label)+'</button>';
   const lessonLink = (id, label) =>
@@ -107,10 +109,17 @@
       '<input type="range" id="iw-quantity" data-iw-range min="'+b.min+'" max="'+b.max+'" step="'+b.step+'" value="'+value+'" aria-valuetext="'+escape(value+' '+b.unit)+'">'+
       '<button type="button" data-iw-action="more" aria-label="Increase '+escape(b.label)+'">+</button></div></div>';
   }
+  function fractionForm(draft) {
+    return '<form class="iw-fraction" id="iw-fraction" aria-labelledby="iw-prompt">'+
+      [['numerator','Numerator'],['denominator','Denominator']].map(([key,label])=>
+        '<label>'+label+'<input type="number" data-iw-fraction="'+key+'" inputmode="numeric" min="0" max="'+
+        fractionLimit+'" step="1" value="'+escape(draft[key])+'"></label>').join('')+'</form>';
+  }
 
   window.createIslesVoyage = function createIslesVoyage({saved,onSave,onComplete}={}) {
     const voyage=window.ISLES_VOYAGE;
     const {orders,steps}=voyage;
+    const {fieldValue,gradeFraction,fractionInputFeedback}=window.FractionRail;
     const prior=saved?.version===1?saved:{};
     const finished=new Map();
     function verify(route,entries) {
@@ -135,9 +144,20 @@
     const task = () => voyage.challenge(receipts.length,order.id,receipts);
     let draft={};
     if(order && prior.draft?.at===receipts.length && receipts.length<steps.length) {
-      const c=task(), value=prior.draft.choice;
-      if(c.builder && Number.isFinite(prior.draft.quantity)) draft={quantity:builderValue(c.builder,prior.draft.quantity)};
-      else if(c.choices?.some(p=>String(p.value)===value)) draft={choice:value};
+      const c=task(), {choice,numerator,denominator,quantity}=prior.draft;
+      if(c.builder && Number.isFinite(quantity)) draft.quantity=builderValue(c.builder,quantity);
+      const knownChoice=c.choices?.some(option=>option.value===choice);
+      if(c.fraction) {
+        if(numerator!==undefined || denominator!==undefined) {
+          draft.numerator=fieldValue(numerator,fractionLimit);
+          draft.denominator=fieldValue(denominator,fractionLimit);
+        } else if(draft.quantity!==undefined) {
+          draft.numerator=String(draft.quantity);
+          draft.denominator=String(c.fraction.denominator);
+        } else if(!c.builder && knownChoice) {
+          [draft.numerator,draft.denominator]=choice.split('/');
+        }
+      } else if(knownChoice) draft.choice=choice;
     }
     function save() {
       const completed=Object.fromEntries([...finished].map(([id,run])=>[id,run.answers.slice()]));
@@ -179,11 +199,15 @@
         let model=modelMarkup(c);
         if(b && model) model='<details class="iw-model-details"><summary>Look at the model</summary><div data-iw-model>'+model+'</div></details>';
         else if(model) model='<div data-iw-model>'+model+'</div>';
+        const unit=c.fraction?.requiresDenominator?' Use '+c.fraction.denominator+' as the denominator.':'';
+        const controls=b?builder(b,value)+model:model;
+        const answer=c.fraction?fractionForm(draft):b?'':choices(c);
+        const check=c.fraction?'<button type="submit" form="iw-fraction" class="iw-button iw-primary">Check my work</button>':
+          button('check','Check my work',true);
         return '<h3>'+escape(step.title)+'</h3><p class="iw-speech">'+escape(c.intro)+'</p>'+evidence+
-          '<p class="iw-prompt" id="iw-prompt">'+escape(c.prompt)+'</p>'+
-          (b?builder(b,value)+model:model+choices(c))+
-          '<p class="iw-feedback" role="status">'+escape(feedback)+'</p>'+
-          '<div class="iw-actions">'+help(c,step)+button('check','Check my work',true)+'</div>';
+          '<p class="iw-prompt" id="iw-prompt">'+escape(c.prompt+unit)+'</p>'+controls+answer+
+          '<p class="iw-feedback" role="status" tabindex="-1">'+escape(feedback)+'</p>'+
+          '<div class="iw-actions">'+help(c,step)+check+'</div>';
       }
       function chooseOrder() {
         return '<h3>Choose a sailing order</h3><p class="iw-speech">I’m Neri. Choose which order we’ll carry. I’ll write your figures in our voyage ledger so the next islander can use them.</p>'+
@@ -234,14 +258,31 @@
         container.innerHTML='<div class="iw">'+body+'</div>';
         if(focusSelector) focus(focusSelector);
       }
-      function changeAmount(c,value) {
-        const b=c.builder, number=builderValue(b,value), range=q('[data-iw-range]');
+      function showAmount(b,number) {
+        const range=q('[data-iw-range]');
         draft.quantity=number;
         range.value=number;
         const reading=number+' '+b.unit;
         range.setAttribute('aria-valuetext',reading);
         q('[data-iw-amount]').textContent=reading;
         q('[data-iw-built]').innerHTML=builderPicture(b,number);
+      }
+      function changeAmount(c,value) {
+        const b=c.builder, number=builderValue(b,value);
+        showAmount(b,number);
+        if(c.fraction) {
+          draft.numerator=String(number);
+          draft.denominator=String(c.fraction.denominator);
+          q('[data-iw-fraction="numerator"]').value=draft.numerator;
+          q('[data-iw-fraction="denominator"]').value=draft.denominator;
+        }
+        feedback='';q('.iw-feedback').textContent='';save();
+      }
+      function changeFraction(c,key,value) {
+        draft[key]=fieldValue(value,fractionLimit);
+        const parts=Number(draft.numerator);
+        if(c.builder && draft.numerator && Number(draft.denominator)===c.fraction.denominator &&
+            builderValue(c.builder,parts)===parts) showAmount(c.builder,parts);
         feedback='';q('.iw-feedback').textContent='';save();
       }
       function chooseAnswer(c,idx) {
@@ -256,24 +297,39 @@
         }
       }
       function check(c,step) {
-        const b=c.builder;
-        const value=b?builderValue(b,draft.quantity??b.initial??b.min):draft.choice;
-        if(!b && value==null) feedback='Choose an answer to check with '+residents[id].name+'.';
-        else if(b ? value!==b.target : value!==String(c.answer)) feedback=c.hint;
-        else {
-          const firstVoyage=!finished.size;
-          receipt={...c.reward,lessonId:step.lessonId,station:step.station};
-          answers.push(String(c.answer));receipts.push(receipt);draft={};
-          if(receipts.length===steps.length)finished.set(order.id,{receipts,answers});
-          save();if(firstVoyage)onComplete?.(step.lessonId);
-          update?.();draw('[data-iw-action="next"],[data-iw-action="close"]');return;
+        if(c.fraction) {
+          const issue=gradeFraction(c.fraction,{numerator:draft.numerator??'',denominator:draft.denominator??''});
+          feedback=issue ? fractionInputFeedback(issue,c.fraction.denominator) || c.hint : '';
+        } else {
+          const b=c.builder;
+          const value=b?builderValue(b,draft.quantity??b.initial??b.min):draft.choice;
+          feedback=!b && value==null ? 'Choose an answer to check with '+residents[id].name+'.' :
+            value!==(b?b.target:String(c.answer)) ? c.hint : '';
         }
-        q('.iw-feedback').textContent=feedback;
+        if(feedback) {
+          const status=q('.iw-feedback');
+          status.textContent=feedback;
+          status.focus();
+          return;
+        }
+        const firstVoyage=!finished.size;
+        receipt={...c.reward,lessonId:step.lessonId,station:step.station};
+        answers.push(String(c.answer));receipts.push(receipt);draft={};
+        if(receipts.length===steps.length)finished.set(order.id,{receipts,answers});
+        save();if(firstVoyage)onComplete?.(step.lessonId);
+        update?.();draw('[data-iw-action="next"],[data-iw-action="close"]');
       }
+      const answering = () => order && !receipt && drawnStep===receipts.length && view().activeId===id;
       container.oninput=event=>{
-        if(event.target.matches('[data-iw-range]') && !receipt && drawnStep===receipts.length && view().activeId===id) {
-          const c=task();if(c.builder)changeAmount(c,event.target.value);
-        }
+        if(!answering())return;
+        const c=task(), input=event.target, key=input.dataset.iwFraction;
+        if(input.matches('[data-iw-range]') && c.builder) changeAmount(c,input.value);
+        else if(c.fraction && (key==='numerator'||key==='denominator')) changeFraction(c,key,input.value);
+      };
+      container.onsubmit=event=>{
+        if(!event.target.matches('#iw-fraction'))return;
+        event.preventDefault();
+        if(answering())check(task(),steps[receipts.length]);
       };
       container.onclick=event=>{
         const mark=event.target.closest('[data-iw-set]');
@@ -291,19 +347,19 @@
           const other=orders.find(route=>!finished.has(route.id));
           if(!other)return;
           order=other;answers=[];receipts=[];draft={};receipt=null;turn=0;feedback='';
-          save();update?.();draw('[data-iw-range],[data-iw-choice],[data-iw-action="next"]');return;
+          save();update?.();draw(answerControl+',[data-iw-action="next"]');return;
         }
         if(action==='next') {
           const next=view().activeId;
           if(!next){close?.();return;}
           if(next!==id){travel?.(next);return;}
           receipt=null;turn=0;feedback='';
-          draw('[data-iw-range],[data-iw-choice]');return;
+          draw(answerControl);return;
         }
         if(drawnStep!==receipts.length || receipt || view().activeId!==id)return;
         if(b.hasAttribute('data-iw-order')&&!order) {
           order=orders[Number(b.dataset.iwOrder)]||null;
-          if(order){save();update?.();draw('[data-iw-range],[data-iw-choice],[data-iw-action="next"]');}
+          if(order){save();update?.();draw(answerControl+',[data-iw-action="next"]');}
           return;
         }
         if(!order) return;

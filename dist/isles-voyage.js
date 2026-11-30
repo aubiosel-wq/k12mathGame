@@ -50,6 +50,7 @@
           intro:'The posts that mark the ferry channel need new flags. Every flag for '+order.label+' must match this one so the next skipper recognizes the route.',
           prompt:'The flag has four equal bands. What fraction of the whole flag is teal?',
           choices:[1,2,3,4].map(i=>choice(i+'/4',i+'/4 of the flag')),answer:n+'/4',
+          fraction:{numerator:n,denominator:4},
           model:bar('Skipper’s flag',4,n,'Each band is the same width. Together all four bands cover one square meter.'),
           hint:'Count the teal bands for the top number. Count every band, including the white ones, for the bottom number.',
           explanation:n+' teal bands out of four equal bands cover '+n+'/4 of the flag.',
@@ -60,9 +61,10 @@
         const n = previous.value*8;
         task = {
           intro:'Pip’s tracing frame splits each of our four bands down the middle. Lay the pattern over the frame without stretching the flag.',
-          prompt:'How many of the eight new strips must you color to keep the same teal area?',
+          prompt:'Write the teal part of the flag in eighths, keeping the same colored area.',
           model:bar('Tracing frame',8,n,'Each original band is split into two narrower strips. The teal edge stays in the same place.'),
           builder:build('Color the eighths',n,8,'strips'),answer:String(n),choices:countChoices(n,[2,4,6,8],'strips'),
+          fraction:{numerator:n,denominator:8,requiresDenominator:true},
           hint:'Take each colored band on Neri’s pattern and give it two smaller pieces. Two pieces together still cover one original band.',
           explanation:previous.display+' covers '+n+'/8 of the same flag. Cutting a band in two changes the piece count and keeps its area.',
           reward:reward('Eight-strip tracing',n,n+'/8 of the flag','The tracing tells Pip how much of the full flag will need color.')
@@ -72,9 +74,10 @@
         const n = previous.value*100/8;
         task = {
           intro:'My stamp counts area in hundredths. Match the amount of teal on Neri’s tracing by inking little squares. Both frames cover one square meter.',
-          prompt:'How many of the hundred little squares cover the teal part of your tracing?',
+          prompt:'Write the teal area of your tracing in hundredths of a square meter.',
           model:grid('Dye-order stamp',10,10,n,'Each little square covers 1/100 of the flag. A full row contains ten squares.'),
           builder:build('Stamp the colored area',n,100,'squares',0,5),answer:String(n),choices:countChoices(n,[25,50,75,100],'squares'),
+          fraction:{numerator:n,denominator:100,requiresDenominator:true},
           hint:'Pair the eighths to get fourths again. One fourth covers 25 of these squares. Count 25 squares for each colored fourth.',
           explanation:previous.value+'/8 of the flag covers the same area as '+n+'/100 of the stamp. Each group of 25 little squares represents one fourth.',
           reward:reward('Dye-order stamp',n,n+'/100 m²','Pip inks the occupied squares so the press can measure the colored area.')
@@ -101,6 +104,7 @@
           prompt:'What part of a liter of blue dye does your flag need?',
           model:grid('One-liter tray',2,4,eighths,'The whole tray represents one liter. Its top row holds half a liter. Take your colored share of that top row.'),
           choices:[choice('1/4','1/4 L'),choice('3/8','3/8 L'),choice('1/2','1/2 L'),choice('3/4','3/4 L')],answer:liters===.25?'1/4':'3/8',
+          fraction:{numerator:eighths,denominator:8},
           hint:'The top row has four equal scoops of dye. A half-area flag uses two of those scoops. A three-quarter-area flag uses three. Each scoop is 1/8 of the whole liter.',
           explanation:'Taking the flag’s colored share of half a liter uses '+eighths+' eighth-liter scoops, or '+display+'.',
           reward:reward('Pressed indigo',liters,display+' per batch','Carry Pip’s measured blue dye to Sol at the Paint Loft.')
@@ -110,9 +114,10 @@
         const initial = previous.value*8, n=initial+1;
         task = {
           intro:'I’ll turn Pip’s dye into a blue paint base. Put it in my marked pot, then pour in one eighth of a liter of clear binder so the color sticks.',
-          prompt:'How many eighths of a liter are in the pot after adding the binder?',
+          prompt:'Write the amount in the pot after adding the binder in eighths of a liter.',
           model:bar('Mixing pot before the binder',8,initial,'Each mark is 1/8 L. The colored marks show the dye Pip sent.'),
           builder:build('Measure the blue mixture',n,8,'eighths',initial),answer:String(n),choices:countChoices(n,[initial,n+1,n+2],'eighths'),
+          fraction:{numerator:n,denominator:8,requiresDenominator:true},
           hint:'Use the eighth-liter marks. Begin at the dye level on Pip’s slip and move one mark farther.',
           explanation:initial+'/8 L of dye plus 1/8 L of binder gives '+n+'/8 L of blue mixture.',
           reward:reward('Blue mixture',n/8,n+'/8 L per batch','The marked pot goes to the water tap for thinning.')
@@ -125,6 +130,7 @@
           prompt:'Add the quarter-liter dipper to your pot. Where does the blue base reach, in eighths of a liter?',
           model:bar('Blue base before adding water',8,initial,'The shaded part is the mixture already in the pot. One whole liter has eight equal marks.'),
           builder:build('Set the new fill line',n,8,'eighths',initial),answer:String(n),choices:countChoices(n,[initial,initial+1,n+1],'eighths'),
+          fraction:{numerator:n,denominator:8,requiresDenominator:true},
           hint:'Imagine splitting each quarter into two eighths. The water moves the fill line two eighth-sized spaces.',
           explanation:initial+'/8 L + 1/4 L = '+initial+'/8 L + 2/8 L = '+n+'/8 L.',
           reward:reward('Blue-base recipe',n/8,n+'/8 L per batch','Sol ties the finished recipe to the big kettle.')

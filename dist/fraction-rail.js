@@ -109,7 +109,7 @@
     if (issue==='zero-denominator') return 'The denominator must be greater than zero.';
     if (issue==='wrong-form') {
       const units=['','','halves','thirds','quarters','fifths','sixths','sevenths','eighths','ninths','tenths','elevenths','twelfths'];
-      const unit=units[denominator];
+      const unit=denominator===100?'hundredths':units[denominator];
       const form=unit?'in '+unit+', using '+denominator+' as the denominator':'with a denominator of '+denominator;
       return 'That amount is correct. Rewrite it '+form+'.';
     }
@@ -1007,7 +1007,7 @@
     return {destroy(){controller.abort();}};
   }
 
-  const api = Object.freeze({has,skills,createState,transition,renderModel,mount,gradeFraction,fractionInputFeedback});
+  const api = Object.freeze({has,skills,createState,transition,renderModel,mount,fieldValue,gradeFraction,fractionInputFeedback});
   if (typeof module==='object' && module.exports) module.exports=api;
   if (typeof window==='object') window.FractionRail=api;
 })();
