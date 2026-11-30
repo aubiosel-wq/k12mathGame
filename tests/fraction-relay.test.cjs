@@ -33,8 +33,8 @@ for (const [design, stones] of [['firefly', 12], ['dragonfly', 16]]) {
     const mount = () => window.mountRelayEncounter(body, 3, relay, {
       recordPractice: id => results.push(id)
     });
-    const widthInput = value => body.oninput({ target: {
-      dataset: { rqeNumber: 'width' }, value: String(value)
+    const input = (key, value) => body.oninput({ target: {
+      dataset: { rqeNumber: key }, value: String(value)
     } });
     const pressEnter = () => {
       let prevented = false;
@@ -57,7 +57,9 @@ for (const [design, stones] of [['firefly', 12], ['dragonfly', 16]]) {
       assert.match(body.innerHTML, new RegExp('data-skill-id="' + id + '" href="#lesson/' + id + '/relay"'));
     }
 
-    widthInput(width - 1);
+    input('width', width - 1);
+    input('baseNumerator', width);
+    input('baseDenominator', rail);
     assert.match(preview.innerHTML, /4 cm would be left over/);
     assert.match(preview.innerHTML, new RegExp('data-fr-whole="' + rail + '"'));
     pressEnter();
@@ -70,9 +72,17 @@ for (const [design, stones] of [['firefly', 12], ['dragonfly', 16]]) {
     const resumed = mount();
     assert.equal(relay.view().draft.width, width - 1);
     assert.match(body.innerHTML, new RegExp('data-rqe-number="width"[^>]+value="' + (width - 1) + '"'));
-    widthInput(width);
+    assert.match(body.innerHTML, new RegExp('data-rqe-number="baseDenominator"[^>]+value="' + rail + '"'));
+    input('width', width);
     assert.match(preview.innerHTML, /data-fr-mark="0\.25"/);
     assert.match(preview.innerHTML, /Four equal pieces fill the whole rail/);
+    input('eighthsNumerator', 1);
+    input('eighthsDenominator', 4);
+    pressEnter();
+    assert.match(body.innerHTML, /correct.*in eighths.*8 as the denominator/);
+    assert.deepEqual(results, []);
+    input('eighthsNumerator', 2);
+    input('eighthsDenominator', 8);
     pressEnter();
     assert.equal(relay.view().evidence.width, width);
     assert.equal(body.focus, 'next realm');

@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { browserModules, memoryStorage, snapshot } = require('./browser-module.cjs');
 
-const { createStarlightRelay } = browserModules('starlight-relay.js');
+const { createStarlightRelay } = browserModules('fraction-rail.js', 'starlight-relay.js');
+const baseFractions = { baseNumerator: 2, baseDenominator: 8, eighthsNumerator: 2, eighthsDenominator: 8 };
 const cases = [
   { design: 'firefly', stones: 12, rail: 36, width: 9, height: 21, cord: 60, perPanel: 3, totalCord: 240 },
   { design: 'dragonfly', stones: 16, rail: 48, width: 12, height: 27, cord: 78, perPanel: 4, totalCord: 312 }
@@ -53,7 +54,7 @@ for (const sample of cases) {
       assert.equal(relay.view().activeRealm, 3);
       assert.equal(relay.view().draft.width, width - 1);
       assert.equal(relay.submit(3).ok, false);
-      finish(relay, 3, { width });
+      finish(relay, 3, { width, ...baseFractions });
       assert.deepEqual(snapshot(relay.view().evidence), { stones, rail, width });
       finish(relay, 4, { rule: '2w+3', height });
       assert.deepEqual(snapshot(relay.view().evidence), { stones, rail, width, height });
@@ -84,6 +85,35 @@ for (const sample of cases) {
   }
 }
 
+test('Fraction Isles grades value and requested form separately at the saved cut width', () => {
+  const storage = memoryStorage();
+  const awards = [];
+  const open = () => createStarlightRelay({ storage, onComplete: realm => awards.push(realm) });
+  let relay = open();
+  relay.start('firefly');
+  finish(relay, 1, { stones: 12 });
+  finish(relay, 2, { rail: 36 });
+  writeDraft(relay, 3, { width: 9 });
+  assert.match(relay.submit(3).message, /fraction for one base/i);
+  writeDraft(relay, 3, { baseNumerator: 0, baseDenominator: 0 });
+  assert.match(relay.submit(3).message, /denominator must be greater than zero/);
+  writeDraft(relay, 3, { baseNumerator: 9, baseDenominator: 35 });
+  assert.match(relay.submit(3).message, /fraction.*one of four equal parts/i);
+  writeDraft(relay, 3, { baseNumerator: 9, baseDenominator: 36, eighthsNumerator: 1, eighthsDenominator: 4 });
+  assert.match(relay.submit(3).message, /correct.*in eighths.*8 as the denominator/);
+  assert.deepEqual(awards, [1, 2]);
+  relay = open();
+  assert.deepEqual(snapshot(relay.view().draft), {
+    width: 9, baseNumerator: 9, baseDenominator: 36, eighthsNumerator: 1, eighthsDenominator: 4
+  });
+  finish(relay, 3, { eighthsNumerator: 2, eighthsDenominator: 8 });
+  relay = open();
+  assert.equal(relay.view().evidence.width, 9);
+  assert.deepEqual(snapshot(relay.view().draft), {});
+  assert.equal(relay.submit(3).ok, false);
+  assert.deepEqual(awards, [1, 2, 3]);
+});
+
 test('existing version-one relay saves keep the exact draft and earned discoveries', () => {
   const storage = memoryStorage();
   storage.setItem('mathlands-starlight-relay-v1', JSON.stringify({
@@ -100,8 +130,21 @@ test('existing version-one relay saves keep the exact draft and earned discoveri
   assert.equal(relay.view().draft.width, 11);
   assert.deepEqual(snapshot(relay.view().evidence), { stones: 16, rail: 48 });
   assert.deepEqual(awards, []);
-  finish(relay, 3, { width: 12 });
+  assert.deepEqual(snapshot(relay.view().draft), { width: 11 });
+  finish(relay, 3, { width: 12, ...baseFractions, baseNumerator: 1, baseDenominator: 4 });
   assert.deepEqual(awards, [3]);
+});
+
+test('a completed legacy Fraction Isles stop still carries its original width', () => {
+  const storage = memoryStorage();
+  storage.setItem('mathlands-starlight-relay-v1', JSON.stringify({
+    version: 1, design: 'firefly', records: [{ stones: 12 }, { rail: 36 }, { width: 9 }],
+    draftRealm: 4, draft: { rule: '2w+3', height: 21 }, trials: []
+  }));
+  const relay = createStarlightRelay({ storage });
+  assert.equal(relay.view().activeRealm, 4);
+  assert.deepEqual(snapshot(relay.view().evidence), { stones: 12, rail: 36, width: 9 });
+  assert.equal(relay.submit(4).ok, true);
 });
 
 test('two reopened encounters cannot claim one relay award twice', () => {

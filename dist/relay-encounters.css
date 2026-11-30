@@ -30,6 +30,8 @@
 .rqe-number {display:flex;align-items:center;justify-content:space-between;gap:.7rem;margin:.68rem 0;line-height:1.3;}
 .rqe-input-wrap {display:flex;align-items:center;gap:.36rem;color:#586353;font-size:.9rem;}
 .rqe-number input {width:5.3rem;min-height:42px;padding:.38rem .5rem;border-radius:6px;border:1px solid #92a594;background:#fffefa;color:var(--rqe-ink);font:600 1rem var(--sans,system-ui);font-variant-numeric:tabular-nums;}
+.rqe-fraction-fields {display:flex;flex-wrap:wrap;gap:.65rem;}
+.rqe-fraction-fields .rqe-number {display:grid;gap:.25rem;margin:.15rem 0 0;}
 .rqe input[type="range"] {cursor:pointer;accent-color:#446f5d;min-width:0;width:100%;height:30px;}
 .rqe-slider {display:grid;gap:.15rem;color:#485443;font-size:.9rem;}
 .rqe-diagram {display:block;width:100%;height:auto;}

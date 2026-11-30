@@ -108,12 +108,14 @@
       '<p>One base is one of four equal parts of the original rail. Multiply your width by four to check the whole.</p>'+
       '<ul class="rqe-fraction-lessons">'+fractionLessons.map(([id,label])=>
         '<li><a data-skill-id="'+id+'" href="#lesson/'+id+'/relay">'+label+'</a></li>').join('')+'</ul>'+
-      '<p>Your width will be here when you return.</p></details>';
+      '<p>Your width and fractions will be here when you return.</p></details>';
   }
-  function divide(v) {
+  function divide(v,fractions) {
     const length=v.evidence.rail;
-    return passage('From Measure Mesa · '+length+' cm of rail')+'<p>Neri will sail four matching bases across the strait. Keeping the full '+length+' cm as one whole, mark the width of one base at <strong>1/4</strong>.</p>'+
-      controlMark('width','Set the width of each base','cm',length,1,v,w=>railPreview(length,w));
+    return passage('From Measure Mesa · '+length+' cm of rail')+'<p>Neri will sail four matching bases across the strait. Use the full '+length+' cm rail to mark the width of one of the four equal bases.</p>'+
+      controlMark('width','Set the width of each base','cm',length,1,v,w=>railPreview(length,w))+
+      fractions.map(({id,prompt})=>'<fieldset><legend>'+esc(prompt)+'</legend><div class="rqe-fraction-fields">'+
+        number(id+'Numerator','Numerator','',v)+number(id+'Denominator','Denominator','',v)+'</div></fieldset>').join('');
   }
   const rules=[['2w+3','2 × w + 3'],['w+3','w + 3'],['3w+2','3 × w + 2']];
   function frame(v) {
@@ -184,7 +186,7 @@
   window.mountRelayEncounter=function mountRelayEncounter(element,realm,relay,{update,close,recordPractice}={}) {
     realm=Number(realm);
     const ui={pouches:new Set(),legs:new Set()};
-    const tasks=[null,pack,cutRail,divide,frame,cord,final];
+    const tasks=[null,pack,cutRail,v=>divide(v,relay.baseFractions),frame,cord,final];
     let feedback='',isError=false;
     function draw(focus) {
       const v=relay.view(),active=v.started&&v.activeRealm===realm;
@@ -203,7 +205,7 @@
       const v=relay.view(),partner=element.querySelector(node.dataset.rqeRange?'[data-rqe-number="'+key+'"]':'[data-rqe-range="'+key+'"]');
       if(partner)partner.value=n??(partner.type==='range'?0:'');
       const preview=element.querySelector('[data-rqe-preview]');
-      if(preview)preview.innerHTML=realm===2?ruleDiagram(n):railPreview(v.evidence.rail,n);
+      if(preview&&partner)preview.innerHTML=realm===2?ruleDiagram(n):railPreview(v.evidence.rail,n);
       const status=element.querySelector('.rqe-feedback');
       if(status){feedback='';status.textContent='';status.classList.remove('rqe-error');}
     }
@@ -214,7 +216,7 @@
       remember(Number.isInteger(n)&&n>=0?n:null,key,node);
     };
     if(realm===3)element.onkeydown=event=>{
-      if(event.key!=='Enter'||event.target.dataset.rqeNumber!=='width')return;
+      if(event.key!=='Enter'||!event.target.dataset.rqeNumber)return;
       event.preventDefault();
       element.querySelector('[data-rqe="submit"]')?.click();
     };

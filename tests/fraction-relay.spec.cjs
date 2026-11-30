@@ -18,6 +18,7 @@ for (const [pattern, stones] of [['Firefly', 12], ['Dragonfly', 16]]) {
     test.setTimeout(90_000);
     const rail = stones * 3;
     const width = rail / 4;
+    const [numerator, denominator] = pattern === 'Firefly' ? [width, rail] : [2, 8];
     const height = 2 * width + 3;
     const cord = 2 * (width + height);
     const dialog = page.locator('.ra-dialog');
@@ -55,6 +56,8 @@ for (const [pattern, stones] of [['Firefly', 12], ['Dragonfly', 16]]) {
 
     await visit('Visit Neri');
     const railModel = dialog.locator('[data-fr-model]');
+    await expect(dialog.getByRole('group', { name: /What fraction of the whole rail does one base use/ })).toBeVisible();
+    await expect(dialog.getByRole('group', { name: /in eighths.*using 8 as the denominator/ })).toBeVisible();
     await expect(railModel).toHaveAttribute('data-fr-whole', String(rail));
     const overflow = await dialog.evaluate(node => ({
       page: document.documentElement.scrollWidth - window.innerWidth,
@@ -63,6 +66,11 @@ for (const [pattern, stones] of [['Firefly', 12], ['Dragonfly', 16]]) {
     expect(overflow.page).toBeLessThanOrEqual(1);
     expect(overflow.dialog).toBeLessThanOrEqual(1);
     await typeNumber(page, entry('width'), width - 1);
+    await typeNumber(page, entry('baseNumerator'), numerator);
+    await typeNumber(page, entry('baseDenominator'), denominator);
+    await typeNumber(page, entry('eighthsNumerator'), 1);
+    await typeNumber(page, entry('eighthsDenominator'), 4);
+    await expect(railModel).toHaveAttribute('data-fr-mark', String((width - 1) / rail));
     await page.keyboard.press('Enter');
     const feedback = dialog.getByRole('status');
     await expect(feedback).toBeFocused();
@@ -84,8 +92,23 @@ for (const [pattern, stones] of [['Firefly', 12], ['Dragonfly', 16]]) {
     await expect(entry('width')).toHaveValue(String(width - 1));
     await page.reload();
     await expect(entry('width')).toHaveValue(String(width - 1));
+    await expect(entry('baseNumerator')).toHaveValue(String(numerator));
+    await expect(entry('baseDenominator')).toHaveValue(String(denominator));
+    await expect(entry('eighthsNumerator')).toHaveValue('1');
+    await expect(entry('eighthsDenominator')).toHaveValue('4');
     await typeNumber(page, entry('width'), width);
     await expect(railModel).toHaveAttribute('data-fr-mark', '0.25');
+    await page.keyboard.press('Enter');
+    await expect(feedback).toBeFocused();
+    await expect(feedback).toContainText(/correct.*in eighths.*8 as the denominator/);
+    await expect(page.locator('.head-stat.xp')).toHaveText('50 XP');
+
+    await typeNumber(page, entry('baseDenominator'), 0);
+    await page.keyboard.press('Enter');
+    await expect(feedback).toContainText('The denominator must be greater than zero.');
+    await typeNumber(page, entry('baseDenominator'), denominator);
+    await typeNumber(page, entry('eighthsNumerator'), 2);
+    await typeNumber(page, entry('eighthsDenominator'), 8);
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('link', { name: 'Carry it to Algebra Highlands' })).toBeFocused();
     await carry('Algebra Highlands', 4);

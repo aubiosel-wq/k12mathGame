@@ -4,6 +4,13 @@
   const key='mathlands-starlight-relay-v1';
   const designs=['firefly','dragonfly'];
   const keys=[[],['stones'],['rail'],['width'],['rule','height'],['cord'],['perPanel','height','totalCord','venue']];
+  const baseFractions=[
+    {id:'base',prompt:'What fraction of the whole rail does one base use?',numerator:1,denominator:4},
+    {id:'eighths',prompt:'Write the same fraction in eighths for the second crew, using 8 as the denominator.',
+      numerator:2,denominator:8,requiresDenominator:true}
+  ];
+  const draftKeys=keys.map((fields,realm)=>realm===3 ?
+    [...fields,...baseFractions.flatMap(({id})=>[id+'Numerator',id+'Denominator'])] : fields);
   const fail=message=>({ok:false,message});
   const pass=message=>({ok:true,message});
   const skyCount=trials=>trials.reduce((sum,sky)=>sum+sky,0);
@@ -40,6 +47,22 @@
     }
     return '';
   }
+  function inspectBaseFractions(draft) {
+    const {gradeFraction,fractionInputFeedback}=window.FractionRail;
+    for(const problem of baseFractions) {
+      const issue=gradeFraction(problem,{
+        numerator:draft[problem.id+'Numerator']??'',
+        denominator:draft[problem.id+'Denominator']??''
+      });
+      if(issue==='incomplete')return problem.requiresDenominator ?
+        'Enter the fraction in eighths for the second crew.' : 'Enter a fraction for one base.';
+      if(issue==='notation')return problem.requiresDenominator ?
+        'The fraction in eighths should cover the same length as one base. Count the eighths between zero and the cut mark.' :
+        'Check that your fraction covers one of four equal parts of the whole rail.';
+      if(issue)return fractionInputFeedback(issue,problem.denominator);
+    }
+    return '';
+  }
   function decode(raw) {
     const s=raw?.version===1 && designs.includes(raw.design)?raw:{};
     const data={version:1,design:s.design||null,records:[],trials:[],draft:{}};
@@ -56,7 +79,7 @@
     }
     if(data.records.length>=5)data.trials=trials;
     const active=data.records.length+1;
-    if(active<=6 && s.draftRealm===active && s.draft)for(const k of keys[active])if(accepts(k,s.draft[k]))data.draft[k]=s.draft[k];
+    if(active<=6 && s.draftRealm===active && s.draft)for(const k of draftKeys[active])if(accepts(k,s.draft[k]))data.draft[k]=s.draft[k];
     return data;
   }
   function entriesFor(records,trials) {
@@ -115,7 +138,7 @@
     function isActive(realm){return !!data.design && realm>=1 && realm<=6 && data.records.length+1===realm;}
     function setDraft(realm,k,v) {
       sync();
-      if(!isActive(realm) || !keys[realm].includes(k))return fail('Check the next stop in your relay log.');
+      if(!isActive(realm) || !draftKeys[realm].includes(k))return fail('Check the next stop in your relay log.');
       if(v===null || v==='')delete data.draft[k];
       else if(accepts(k,v))data.draft[k]=v;
       else {delete data.draft[k];save();return fail('Enter a whole number within the workshop scale, or choose one of the marked settings.');}
@@ -132,10 +155,14 @@
       if(!isActive(realm))return fail('Check the next stop in your relay log.');
       const why=inspect(realm,data.draft,data.design,data.records,data.trials);
       if(why)return fail(why);
-      data.records.push({...data.draft});data.draft={};save();
+      if(realm===3) {
+        const fractionIssue=inspectBaseFractions(data.draft);
+        if(fractionIssue)return fail(fractionIssue);
+      }
+      data.records.push(Object.fromEntries(keys[realm].map(k=>[k,data.draft[k]])));data.draft={};save();
       onComplete?.(realm);
       return pass(realm===6?'Your constellation lantern is lit.':'Discovery packed in your relay log.');
     }
-    return {key,view,sync,start,chooseDesign,setDraft,testSky,submit};
+    return {key,view,sync,start,chooseDesign,setDraft,testSky,submit,baseFractions};
   };
 })();

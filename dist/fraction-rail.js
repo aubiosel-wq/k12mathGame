@@ -1007,7 +1007,7 @@
     return {destroy(){controller.abort();}};
   }
 
-  const api = Object.freeze({has,skills,createState,transition,renderModel,mount});
+  const api = Object.freeze({has,skills,createState,transition,renderModel,mount,gradeFraction,fractionInputFeedback});
   if (typeof module==='object' && module.exports) module.exports=api;
   if (typeof window==='object') window.FractionRail=api;
 })();
