@@ -41,6 +41,7 @@ test('only the open mobile drawer exposes navigation to the keyboard and accessi
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(opener).toBeFocused();
   expect(await navigationExposed()).toBe(false);
+  await ax.detach();
 });
 
 test('Nell returns focus to the banner or scene that actually started the encounter', async ({ page }) => {
@@ -83,24 +84,45 @@ test('Nell returns focus to the banner or scene that actually started the encoun
   await dialog.getByRole('button', { name: 'Pack the stones' }).press('Enter');
   await expect(dialog.getByRole('link', { name: 'Carry it to Measure Mesa' })).toBeVisible();
   expect(await oldVisit.evaluate(element => element.isConnected)).toBe(false);
+  await oldVisit.dispose();
   await close.click();
   await expect(visit).toBeFocused();
 });
+
+async function reachOrinOnFirefly(page, activate) {
+  await page.goto('/#relay');
+  await expect(page.getByRole('radio', { name: 'Firefly' })).toBeChecked();
+  await activate(page.getByRole('button', { name: 'Set out for Numberwood' }));
+  const banner = page.getByRole('region', { name: 'The Starlight Relay' });
+  const dialog = page.locator('.ra-dialog');
+  const stops = [
+    { visit: 'Visit Nell', answers: { stones: 12 }, submit: 'Pack the stones', next: 'Measure Mesa' },
+    { visit: 'Visit the timber yard', answers: { rail: 36 }, submit: 'Cut the rail', next: 'Fraction Isles' },
+    {
+      visit: 'Visit Neri',
+      answers: { width: 9, baseNumerator: 9, baseDenominator: 36, eighthsNumerator: 2, eighthsDenominator: 8 },
+      submit: 'Pack the four bases',
+      next: 'Algebra Highlands'
+    }
+  ];
+  for (const stop of stops) {
+    await activate(banner.getByRole('button', { name: stop.visit, exact: true }));
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    for (const [key, value] of Object.entries(stop.answers)) {
+      await dialog.locator(`[data-rqe-number="${key}"]`).fill(String(value));
+    }
+    await activate(dialog.getByRole('button', { name: stop.submit, exact: true }));
+    await activate(dialog.getByRole('link', { name: 'Carry it to ' + stop.next }));
+  }
+  await expect(page).toHaveURL(/#realm\/4\/relay$/);
+}
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   for (const input of ['keyboard', 'pointer']) {
     test(`Orin submits once by ${input} at ${viewport.width} × ${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.addInitScript(() => {
-        if (localStorage.getItem('mathlands-starlight-relay-v1')) return;
-        localStorage.setItem('mathlands-starlight-relay-v1', JSON.stringify({
-          version: 1, design: 'firefly', records: [{ stones: 12 }, { rail: 36 }, { width: 9 }]
-        }));
-        localStorage.setItem('mathlands-player-v1', JSON.stringify({
-          trailWins: { 'starlight:1': 1, 'starlight:2': 1, 'starlight:3': 1 }
-        }));
-      });
-      await page.goto('/#realm/4/relay');
+      const activate = control => input === 'keyboard' ? control.press('Enter') : control.click();
+      await reachOrinOnFirefly(page, activate);
       const dialog = page.getByRole('dialog', { name: 'Orin' });
       const visit = page.getByRole('region', { name: 'The Starlight Relay' }).getByRole('button', { name: 'Visit Orin' });
       const close = dialog.getByRole('button', { name: 'Close relay encounter' });
@@ -108,7 +130,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       const height = dialog.getByRole('spinbutton', { name: /height for your 9 cm base/i });
       const submit = dialog.getByRole('button', { name: 'Set the height' });
       const xp = page.locator('.head-stat.xp');
-      const activate = control => input === 'keyboard' ? control.press('Enter') : control.click();
 
       await activate(visit);
       await expect(dialog).toBeVisible({ timeout: 15_000 });
