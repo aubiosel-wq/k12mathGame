@@ -331,11 +331,6 @@
           path('M'+screen.map(p=>p.join(' ')).join('L')+'Z',colors.green,1.5,colors.pale)+
           screen.map(([x,y],i)=>circle(x,y,i===index?6:3.5,i===index?colors.gold:colors.green)).join('')+label(270,150,'x',13)+label(96,17,'y',13);
       }
-      case 'g12-limits': {
-        const x=v=>180+810*(v-1),y=v=>83-440*(v-2);
-        return path(`M${x(.84)} ${y(1.84)}L${x(1.16)} ${y(2.16)}`,colors.green,2)+circle(180,83,5,'#f6f6e8',colors.ink)+
-          (n===1?'':circle(x(n),y(n+1),4.5,colors.gold,colors.ink))+label(243,99,'(1, 2) is open',11);
-      }
     }
     const points=rows.map(r=>[typeValue(r.input),typeValue(r.output)]);
     if(points.every(pair=>pair.every(Number.isFinite))) {

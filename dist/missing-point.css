@@ -1,0 +1,25 @@
+.limits-grid { stroke:#cfd8c9; }
+.limits-axis { fill:none; stroke:#445b4b; stroke-width:1.25; }
+.limits-target { stroke:#809485; stroke-dasharray:3 4; }
+.limits-left, .limits-right { stroke-width:2.6; }
+.limits-left { stroke:#26655c; }
+.limits-right { stroke:#964711; }
+.limits-left-probe { fill:#26655c; }
+.limits-right-probe { fill:#964711; }
+.limits-open { fill:#f5f7ee; stroke:#254638; stroke-width:2; }
+.limits-point { fill:#254638; stroke:#f5f7ee; stroke-width:1.25; }
+.limits-cases {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.calculus-figure .limits-key {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:.25rem .75rem;
+}
+.limits-key span { display:inline-flex; align-items:center; gap:.3rem; }
+.limits-key b { font-size:1rem; line-height:1; }
+.limits-key span:first-child b { color:#26655c; }
+.limits-key span:nth-child(2) b { color:#964711; }
+.limits-explanation { margin:.65rem 0 .85rem; font-size:.9rem; }

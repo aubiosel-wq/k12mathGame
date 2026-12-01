@@ -565,12 +565,9 @@
   ]);
   lesson('g12-limits',6,'Approach the Missing Point','Calculus extension','Distinguish a limit from a function value and test continuity.','g11-rational g9-features','g12-derivative g12-integral',[
     'A sensor loses its reading at one instant. Nearby readings can still approach a stable value from both earlier and later times.',
-    'Draw y = x + 1 with a hole at x = 1. Values on either side move toward height 2 even though the hole leaves that point undefined.',
-    'For x ≠ 1, (x² − 1)/(x − 1) = x + 1. Its limit at 1 is 2. Continuity at a requires f(a) to exist and equal the two-sided limit there.'
-  ],M('plot',1,2,'Approach x = 1 in (x² − 1)/(x − 1).','Input',[['0.9','1.9','Approach from the left.'],['0.99','1.99','Closer to 2.'],['1','Undefined','The original denominator is zero.'],['1.01','2.01','Approach from the right.']]),[
-    Q('For x ≠ 3, f(x) = (x² − 9)/(x − 3). Find its limit at 3.','6',['0','3','No limit'],'Away from 3 the expression equals x + 3. Its nearby values approach 6.'),
-    Q('A function approaches 2 from the left and 5 from the right at a point. What is its two-sided limit?','It does not exist',['2','5','3.5'],'The two one-sided limits must agree.')
-  ]);
+    'Draw y = x + 1 with a hole at x = 1. Values on either side move toward height 2. You can record a value at x = 1 without changing the readings nearby.',
+    'For x ≠ 1, (x² − 1)/(x − 1) = x + 1. Its limit at 1 is 2. A two-sided limit requires the left and right limits to agree. Continuity at a requires f(a) to exist and equal that limit.'
+  ],null,[]);
   lesson('g12-derivative',6,'Instant Speed at the Summit','Calculus extension','Interpret a derivative as a limit of average rates and apply a power rule.','g12-limits g9-features','g12-integral g12-optimize',[
     'A cart’s distance after t seconds is t² meters. Estimate its speed at t = 3 using shorter and shorter intervals beginning at 3.',
     'On a position graph, draw secants from (3,9) to points at earlier and later times. Their slopes approach the tangent slope at (3,9).',
