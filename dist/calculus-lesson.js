@@ -114,7 +114,7 @@
   }
 
   function mountChallenge(root, session, onComplete, content) {
-    const { inputName, inputLabel, missing, prompt, guide, solution, mistake } = content;
+    const { inputName, inputLabel, inputStep = '1', inputMode = 'text', missing, prompt, guide, solution, mistake } = content;
     const controller = new AbortController();
     root.innerHTML = `<div class="calculus-activity">
       <h2 data-calculus-heading tabindex="-1"></h2>
@@ -140,7 +140,7 @@
       question.innerHTML = `<p>${escape(prompt(item))}</p>
         <p>${guided ? escape(guide(item)) : 'A correct first try without the answer hint records independent evidence.'}</p>
         ${solved ? '' : `<form class="calculus-answer" novalidate>
-          <label>${escape(inputLabel)}<input name="${escape(inputName)}" type="number" step="1" inputmode="text" value="${escape(draft ?? record.lastAnswer ?? '')}" required></label>
+          <label>${escape(inputLabel)}<input name="${escape(inputName)}" type="number" step="${escape(inputStep)}" inputmode="${escape(inputMode)}" value="${escape(draft ?? record.lastAnswer ?? '')}" required></label>
           <button class="btn" type="submit">Check answer</button>
           ${record.hintUsed ? '' : '<button class="btn-outline" type="button" data-calculus-action="hint">Show answer hint</button>'}
         </form>`}`;

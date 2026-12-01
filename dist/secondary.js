@@ -116,12 +116,9 @@
   ]);
   lesson('g7-percent',3,'Trading Post Discounts','7.RP.A.3','Calculate percent change, tax and successive discounts.','g6-ratios g6-decimals','g9-exponential',[
     'A 25% discount on a 40-coin tent removes one quarter of the original price. Pay 30 coins.',
-    'Divide a 100-square grid into four equal strips. Cross out one strip for a 25% discount. Three strips remain.',
-    'A decrease at rate r multiplies by 1 − r. Successive changes multiply their factors because each change uses the current price.'
-  ],M('fraction',3,4,'Apply a discount to a 40-coin tent.','Discount',[['10%','36 coins','40 × 0.90'],['25%','30 coins','40 × 0.75'],['50%','20 coins','40 × 0.50']]),[
-    Q('A 60-coin lantern is reduced by 20%. What is its new price?','48 coins',['12 coins','40 coins','72 coins'],'Pay 80% of the original price. 0.8 × 60 = 48.'),
-    Q('A 100-coin sail rises 10% in price and then falls 10%. Where does it finish?','99 coins',['100 coins','98 coins','101 coins'],'The second change starts at 110 coins. 110 × 0.90 = 99.')
-  ]);
+    'Divide a price bar into four equal strips. Cross out one for a 25% discount. For a later coupon, start a new bar with the sale price and divide that price into equal parts.',
+    'A decrease at rate r multiplies by 1 − r. Tax at rate r multiplies by 1 + r. Apply each factor to the current price. For example, a 10% rise followed by a 10% fall has factor 1.10 × 0.90 = 0.99.'
+  ],null,[]);
   lesson('g7-signed',1,'The Elevation Ledger','7.NS','Add, subtract, multiply and divide signed rational quantities.','g6-integers g6-fraction-division','g7-equations',[
     'A lift starts 2.5 meters below ground and descends another 1.5 meters. Its final level is −4 meters.',
     'Draw an arrow leftward from −2.5 for a downward change. For three equal drops, place three matching arrows tip to tail.',

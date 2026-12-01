@@ -289,7 +289,6 @@
         })+array(data.length,i=>circle(26+308*data[i]/12,96-data.slice(0,i).filter(v=>v===data[i]).length*11,4.5,colors.leaf,colors.green));
       }
       case 'g7-chance': return fraction(n,8);
-      case 'g7-percent': return hundredths(100-n);
       case 'g6-integers': return numberLine(0,n);
       case 'g7-signed': return numberLine(-2.5,compact(-2.5+n));
       case 'g8-transform': {

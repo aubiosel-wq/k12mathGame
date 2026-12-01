@@ -1,0 +1,18 @@
+.discount-rates { margin-top:.15rem; }
+.discount-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:.7rem 0 .85rem; }
+.discount-controls button[aria-disabled="true"] { opacity:.55; cursor:default; }
+.discount-current {
+  padding:.65rem .75rem;
+  border:1px solid #c9d2c3;
+  border-radius:8px;
+  background:#edf4e9;
+}
+.discount-current > div, .discount-line { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:.2rem .6rem; }
+.discount-current strong { font-size:1.12rem; font-variant-numeric:tabular-nums; }
+.discount-current p, .discount-receipt p { margin:.2rem 0 0; font-size:.88rem; }
+.discount-receipt { list-style:none; padding:0; margin:.75rem 0 0; border:1px solid #d4ddcb; border-radius:8px; }
+.discount-receipt li { padding:.55rem .75rem; }
+.discount-receipt li + li { border-top:1px solid #d4ddcb; }
+.discount-line { font-size:.92rem; font-variant-numeric:tabular-nums; }
+.discount-track { height:.45rem; background:#e9e9db; border-radius:3px; overflow:hidden; margin:.28rem 0; }
+.discount-track span { display:block; height:100%; background:#367566; }
