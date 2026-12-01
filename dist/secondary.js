@@ -549,12 +549,9 @@
   ]);
   lesson('g12-series',6,'The Repeating Span','HSA-SSE.B.4 · Precalculus','Sum geometric series and identify a convergence condition.','g9-sequences g9-exponential','g12-limits',[
     'A bridge planner adds spans of 8 m, 4 m, 2 m and so on. Each span halves the remaining distance to 16 m.',
-    'Draw a length-16 bar. Fill half, then half of the unfilled length at each stage. Finite partial sums approach the full bar.',
+    'Draw a length-16 bar. Fill half, then half of the unfilled length at each stage. Each partial sum is the length built so far, and a gap remains at every finite step.',
     'For r ≠ 1, Sₙ = a(1 − rⁿ)/(1 − r). This follows by subtracting rSₙ from Sₙ. If |r| < 1, the infinite sum is a/(1 − r).'
-  ],M('fraction',1,2,'Accumulate spans starting at eight meters with common ratio one half.','Spans',[[1,'8 m','8 m still unfilled'],[2,'12 m','4 m still unfilled'],[3,'14 m','2 m still unfilled'],[4,'15 m','1 m still unfilled']]),[
-    Q('What is the sum of 3 + 6 + 12 + 24?','45',['48','24','42'],'The four terms total 45, also 3(2⁴ − 1)/(2 − 1).'),
-    Q('The infinite series 6 + 2 + 2/3 + … has what sum?','9',['8','18','No finite sum'],'The ratio is 1/3, so the limit of the partial sums is 6/(1 − 1/3).')
-  ]);
+  ],null,[]);
   lesson('g12-optimize',4,'Stock the Expedition','HSA-CED · Modeling extension','Choose a feasible plan that maximizes a linear objective under constraints.','g9-linear g10-model','g12-derivative',[
     'Your crew can carry at most six kits. Water kits weigh 2 units and food kits weigh 1. With eight weight units available, feasible combinations compete for the best reward.',
     'Plot nonnegative water kits x and food kits y. Shade below both x + y = 6 and 2x + y = 8. Slide a reward line 3x + 2y outward until it last touches the region.',

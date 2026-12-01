@@ -1,0 +1,10 @@
+.series-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:.85rem 0; }
+.series-controls button[aria-disabled="true"] { opacity:.55; cursor:default; }
+.series-explanation { margin:.65rem 0 .85rem; font-size:.9rem; }
+.series-deck { fill:#eadfc5; stroke:#7c8e7e; }
+.series-segment, .series-sum-dot { fill:#28645d; }
+.series-segment:nth-of-type(even) { fill:#427c6c; }
+.series-segment.series-newest, .series-sum-dot.series-newest { fill:#ae5c28; }
+.series-grid { stroke:#cfd8c9; }
+.series-limit-line { stroke:#96501d; stroke-width:1.5; stroke-dasharray:5 4; }
+.series-axis { fill:none; stroke:#445b4b; stroke-width:1.25; }

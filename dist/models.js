@@ -316,15 +316,6 @@
       }
       case 'g9-factoring': return grid(n+2,n+3);
       case 'g12-normal': return numberLine(0,(n-50)/5);
-      case 'g12-series': {
-        let x=35;
-        const tiles=array(n,i=>{
-          const w=290/(2**(i+1)),tile=rect(x,63,w,44,i%2?colors.pale:colors.leaf,colors.green);
-          x+=w;
-          return tile+label(x-w/2,85,8/(2**i),12);
-        });
-        return rect(35,63,290,44,'#fbf5df',colors.green)+tiles+label(180,133,'16-meter span',13);
-      }
       case 'g12-optimize': {
         const points=[[0,0],[0,6],[2,4],[4,0]],xy=([x,y])=>[105+23*x,150-20*y],screen=points.map(xy);
         return path('M102 151h151 M105 153V18',colors.green,1.5)+
