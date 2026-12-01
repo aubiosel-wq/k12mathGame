@@ -459,11 +459,10 @@
       a=5;
       draw=()=>result(reflection(a),plural(a,'unit')+' on each side','Matching points lie the same distance from the mirror line.');
       variable('Distance from mirror','a',a,2,10);
-    } else if(id==='4-decimals'||id==='5-decimals') {
-      const scale=id==='4-decimals'?100:1000, precision=scale===100?2:3;
-      a=Math.round(scale*a/b);
-      draw=()=>result(hundredths(100*a/scale),`${a}/${scale} = ${(a/scale).toFixed(precision)}`,scale===100?'Ten small squares make one tenth of the whole.':'Each full square is ten thousandths. Ten full squares make one tenth.');
-      variable(scale===100?'Shaded hundredths':'Shaded thousandths','a',a,0,scale);
+    } else if(id==='4-decimals') {
+      a=Math.round(100*a/b);
+      draw=()=>result(hundredths(a),`${a}/100 = ${(a/100).toFixed(2)}`,'Ten small squares make one tenth of the whole.');
+      variable('Shaded hundredths','a',a,0,100);
     } else if(id==='5-fraction-product') {
       a=2;b=1;
       draw=()=>result(fractionProduct(a,b),`${a}/3 × ${b}/2 = ${a*b}/6`,'The darker overlap shows the part covered by both selections.');

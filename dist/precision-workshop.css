@@ -1,0 +1,20 @@
+.calculus-controls.precision-places { grid-template-columns:repeat(5,minmax(0,1fr)); gap:.5rem; margin:.8rem 0; }
+.precision-place { padding:.5rem .6rem; border:1px solid #d4ddcb; border-radius:8px; background:#f8f9f2; }
+.precision-place.precision-difference { border-color:#997232; }
+.precision-place .calculus-control-label { flex-wrap:wrap; gap:.1rem .4rem; align-items:baseline; }
+.precision-place strong { font-size:1.12rem; color:#285d53; font-variant-numeric:tabular-nums; }
+.precision-place .precision-unit { color:#405a48; font-size:.82rem; font-weight:500; }
+.precision-comparison { margin:.65rem 0; }
+.precision-comparison p, .precision-rounding p { margin:.35rem 0 0; font-size:.89rem; }
+.precision-round-to { margin:.75rem 0 .55rem; }
+.precision-rounding { padding:.55rem .65rem; border:1px solid #c9d2c3; border-radius:8px; background:#edf4e9; }
+.precision-rounding > div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.2rem .6rem; }
+.precision-rounding strong { font-size:1.08rem; font-variant-numeric:tabular-nums; }
+.precision-figure { margin:.65rem 0 0; padding:.55rem; }
+.precision-axis, .precision-tick { stroke:#445b4b; stroke-width:1.5; }
+.precision-rounded-mark { fill:#e3bd72; }
+.precision-marker { stroke:#285d53; stroke-width:2; fill:#285d53; }
+@media (max-width:1100px) {
+  .calculus-controls.precision-places { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .precision-place:last-child { grid-column:1/-1; }
+}

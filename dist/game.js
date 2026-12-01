@@ -37,7 +37,7 @@
   const fractionRail = window.FractionRail;
   const fractionEvidence = window.createFractionEvidence();
   const fractionSequence = window.FRACTION_SKILL_IDS;
-  const calculusLessons = new Map([window.MarketLedger, window.TradingPostDiscounts, window.DoublingVault, window.BeaconSequences, window.RepeatingSpan, window.MissingPoint, window.SummitSpeed, window.ReservoirAccumulator].filter(Boolean).map(activity => [
+  const calculusLessons = new Map([window.PrecisionWorkshop, window.MarketLedger, window.TradingPostDiscounts, window.DoublingVault, window.BeaconSequences, window.RepeatingSpan, window.MissingPoint, window.SummitSpeed, window.ReservoirAccumulator].filter(Boolean).map(activity => [
     activity.lessonId, {
       ...activity,
       session: activity.createSession({
