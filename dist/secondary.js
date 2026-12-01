@@ -573,12 +573,9 @@
   ]);
   lesson('g12-derivative',6,'Instant Speed at the Summit','Calculus extension','Interpret a derivative as a limit of average rates and apply a power rule.','g12-limits g9-features','g12-integral g12-optimize',[
     'A cart’s distance after t seconds is t² meters. Estimate its speed at t = 3 using shorter and shorter intervals beginning at 3.',
-    'On a position graph, draw secants from (3,9) to points a little farther along. Their slopes approach the tangent slope at (3,9).',
-    'f′(a) = lim as h → 0 of [f(a+h) − f(a)]/h when the limit exists. For f(t) = t² the quotient simplifies to 2a+h. The power rule gives (tⁿ)′ = ntⁿ⁻¹ for positive integer n.'
-  ],M('plot',3,6,'For s(t) = t², estimate the speed at 3 seconds with forward intervals.','Interval length',[['1 s','7 m/s','(16 − 9)/1'],['0.1 s','6.1 m/s','(9.61 − 9)/0.1'],['0.01 s','6.01 m/s','The speeds approach 6 m/s.']]),[
-    Q('If p(t) = 3t² meters, what is the instantaneous velocity at t = 2 seconds?','12 m/s',['6 m/s','3 m/s','24 m/s'],'The derivative is 6t, which equals 12 at t = 2.'),
-    Q('A smooth height graph changes from increasing to decreasing at an interior peak. What is its derivative there?','0',['Always positive','Always negative','Equal to its height'],'At a differentiable local extremum the tangent is horizontal.')
-  ]);
+    'On a position graph, draw secants from (3,9) to points at earlier and later times. Their slopes approach the tangent slope at (3,9).',
+    'f′(a) = lim as h → 0 of [f(a+h) − f(a)]/h when the limit exists. For f(t) = t² the quotient simplifies to 2a+h. The power rule gives (tⁿ)′ = ntⁿ⁻¹ for positive integer n. At a smooth peak the tangent is horizontal and the derivative is zero.'
+  ],null,[]);
   lesson('g12-integral',6,'The Reservoir Accumulator','Calculus extension','Interpret a definite integral as signed accumulation and apply the fundamental theorem.','g12-limits g12-derivative','g10-solids',[
     'A flow meter records water entering a tank in liters per minute. Multiply each short time interval by a representative rate and sum to estimate the added water.',
     'Place thin rectangles beneath a flow-rate graph. Their signed areas approximate the net volume change. Finer partitions approach the exact accumulation for continuous rates.',

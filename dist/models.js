@@ -331,14 +331,6 @@
           path('M'+screen.map(p=>p.join(' ')).join('L')+'Z',colors.green,1.5,colors.pale)+
           screen.map(([x,y],i)=>circle(x,y,i===index?6:3.5,i===index?colors.gold:colors.green)).join('')+label(270,150,'x',13)+label(96,17,'y',13);
       }
-      case 'g12-derivative': {
-        const dt=parseFloat(row.input), px=t=>54+126*(t-2),py=s=>145-7*(s-4);
-        const curve=Array.from({length:43},(_,i)=>{const t=2+i/20;return [px(t),py(t*t)].join(' ');});
-        const t2=3+dt,slope=6+dt;
-        return path('M51 145h275 M54 147V20',colors.green,1.2)+path('M'+curve.join('L'),colors.green,2.8)+
-          path(`M${px(2.25)} ${py(9-.75*slope)}L${px(4)} ${py(9+slope)}`,colors.gold,2)+
-          circle(px(3),py(9),4.5,colors.ink)+circle(px(t2),py(t2*t2),3.5,colors.gold)+label(255,153,'Time (s)',11)+label(75,22,'s(t) = t²',12);
-      }
       case 'g12-limits': {
         const x=v=>180+810*(v-1),y=v=>83-440*(v-2);
         return path(`M${x(.84)} ${y(1.84)}L${x(1.16)} ${y(2.16)}`,colors.green,2)+circle(180,83,5,'#f6f6e8',colors.ink)+

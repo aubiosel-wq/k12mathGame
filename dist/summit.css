@@ -1,0 +1,19 @@
+.summit-axis { stroke:#445b4b; stroke-width:1.25; }
+.summit-grid { stroke:#cfd8c9; }
+.summit-curve, .summit-tangent, .summit-secant { fill:none; }
+.summit-curve { stroke:#254638; stroke-width:2.5; }
+.summit-tangent { stroke:#216957; stroke-width:4; }
+.summit-secant { stroke:#964711; stroke-width:2.5; stroke-dasharray:6 4; }
+.summit-fixed { fill:#254638; stroke:#f5f7ee; stroke-width:1; }
+.summit-moving { fill:none; stroke:#964711; stroke-width:2; }
+.calculus-figure .summit-key {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:.3rem .85rem;
+}
+.summit-key span { display:inline-flex; align-items:center; gap:.3rem; }
+.summit-key span::before { content:""; width:1rem; border-top:2px solid #254638; }
+.summit-key span:nth-child(2)::before { border-top:4px solid #216957; }
+.summit-key span:nth-child(3)::before { border-top:2px dashed #964711; }
+.summit-equation { margin:.65rem 0 .85rem; font-size:.9rem; }

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { browserModules, memoryStorage, snapshot } = require('./browser-module.cjs');
 
-const { ReservoirAccumulator: { calculate, createSession, storageKey } } = browserModules('reservoir.js');
+const { ReservoirAccumulator: { calculate, createSession, storageKey } } = browserModules('calculus-lesson.js', 'reservoir.js');
 
 test('the three rectangle methods use the expected sample points and signed areas', () => {
   for (const [method, sample, estimate] of [['left', 0, 6.75], ['midpoint', 0.375, 9], ['right', 0.75, 11.25]]) {

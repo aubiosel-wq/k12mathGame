@@ -37,8 +37,14 @@
   const fractionRail = window.FractionRail;
   const fractionEvidence = window.createFractionEvidence();
   const fractionSequence = window.FRACTION_SKILL_IDS;
-  const reservoir = window.ReservoirAccumulator;
-  const isReservoir = id => reservoir?.lessonId === id;
+  const calculusLessons = new Map([window.SummitSpeed, window.ReservoirAccumulator].filter(Boolean).map(activity => [
+    activity.lessonId, {
+      ...activity,
+      session: activity.createSession({
+        onStorageError: () => notify('This browser can keep your lesson progress for this session only.')
+      })
+    }
+  ]));
   const relayReviewSkills = ['3-fractions', '3-equivalence', '4-equivalent'];
   const grades = ['K', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
   const gradeName = g => String(g) === 'K' ? 'Kindergarten' : 'Grade ' + g;
@@ -283,7 +289,7 @@
     if (!byId.has(id))
       return;
     const l = byId.get(id);
-    if (!fractionRail.has(id) && !isReservoir(id) && player.sessions[id]?.finished)
+    if (!fractionRail.has(id) && !calculusLessons.has(id) && player.sessions[id]?.finished)
       delete player.sessions[id];
     lessonSession(l);
     player.last = id;
@@ -325,14 +331,14 @@
     if (fractionRail.has(l.id))
       return fractionLesson(l);
     const step = s.step;
-    const reservoirLesson = isReservoir(l.id);
-    const challenges = reservoirLesson ? 'Guided practice and transfer' : l.challenges.length + ' challenges';
+    const calculusLesson = calculusLessons.has(l.id);
+    const challenges = calculusLesson ? 'Guided practice and transfer' : l.challenges.length + ' challenges';
     let content;
     if (step === 0) content = learn(l, s);
     else if (step === 1) {
-      const model = reservoirLesson ? '<div data-reservoir-experiment></div>' : '<h2>Model lab</h2><div id="model"></div>';
+      const model = calculusLesson ? '<div data-calculus-experiment></div>' : '<h2>Model lab</h2><div id="model"></div>';
       content = '<div class="eyebrow">Exploration</div>' + model + '<div class="lesson-actions"><button class="btn" data-step="2">' + icon('flag', 15) + 'Start challenge</button></div>';
-    } else content = reservoirLesson ? '<div data-reservoir-challenge></div>' : quiz(l, s);
+    } else content = calculusLesson ? '<div data-calculus-challenge></div>' : quiz(l, s);
     return '<button class="back" data-realm="' + l.realm + '">' + icon('left', 14) + getRealm(l).name + '</button><div class="lesson-head"><div class="eyebrow">' + gradeName(l.grade) + ' · ' + getRealm(l).name + '</div><h1>' + esc(l.title) + '</h1><div class="group-meta">' + icon('gem', 15) + '50 XP<span>·</span>' + challenges + '<span>·</span><span>' + esc((l.standards || [l.standard]).join(' · ')) + '</span></div></div><div class="steps">' + [['book', 'Learn'], ['cube', 'Explore'], ['flag', 'Challenge']].map(([ic, n], i) => '<button class="' + (step === i ? 'active' : '') + '" data-step="' + i + '" aria-pressed="' + (step === i) + '">' + icon(ic, 17) + n + '</button>').join('') + '</div><section class="lesson-paper">' + content + '</section><div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button></div>';
   }
   function fractionLesson(l) {
@@ -381,7 +387,7 @@
       return lessonPage();
     const next = lessons.find(v => !player.complete[v.id] && v.prereqs.includes(l.id) && v.prereqs.every(p => player.complete[p])) || nextQuest();
     const realmName = esc(getRealm(l).name);
-    const summary = fractionRail.has(l.id) || isReservoir(l.id) ? 'You completed this quest in ' + realmName + '.' : 'You completed all ' + l.challenges.length + ' challenges in ' + realmName + '.';
+    const summary = fractionRail.has(l.id) || calculusLessons.has(l.id) ? 'You completed this quest in ' + realmName + '.' : 'You completed all ' + l.challenges.length + ' challenges in ' + realmName + '.';
     return '<section class="lesson-paper victory"><div class="big-medal">' + icon('medal', 42) + '</div><div class="eyebrow">Quest complete</div><h1>' + esc(l.title) + '</h1><p>' + summary + '</p><p><strong>' + ((player.sessions[l.id]?.reward || 0) ? '+50 XP earned' : 'Practice complete') + '</strong></p><div class="lesson-actions"><button class="btn-outline" data-go="map">World Map</button>' + (next ? '<button class="btn" data-lesson="' + esc(next.id) + '">Explore ' + esc(next.title) + '</button>' : '') + '</div></section>';
   }
   function fractionEvidencePanel(selected) {
@@ -469,21 +475,18 @@
       }
     });
   }
-  const reservoirSession = reservoir?.createSession({
-    onStorageError: () => notify('This browser can keep your reservoir progress for this session only.')
-  });
-  function finishReservoirLesson(lesson) {
+  function finishCalculusLesson(lesson) {
     if (!player.complete[lesson.id] && markLessonComplete(lesson)) {
       chrome();
-      notify('Reservoir lesson complete. You earned 50 XP.');
+      notify('Lesson complete. You earned 50 XP.');
     }
   }
-  let activeRealm = null, activeRelay = null, activeFraction = null, activeReservoir = null, unbindRelayPage = null, lessonAnnouncement;
+  let activeRealm = null, activeRelay = null, activeFraction = null, activeCalculus = null, unbindRelayPage = null, lessonAnnouncement;
   function render() {
     clearTimeout(lessonAnnouncement);
     $('#lesson-result').textContent = '';
     activeFraction?.destroy(); activeFraction = null;
-    activeReservoir?.destroy(); activeReservoir = null;
+    activeCalculus?.destroy(); activeCalculus = null;
     unbindRelayPage?.(); unbindRelayPage = null;
     activeRelay?.destroy(); activeRelay = null;
     activeRealm?.destroy();
@@ -522,13 +525,11 @@
       window.mountTrailGames($('#trail-games'), { grade: player.grade, onWin: id => awardExpedition(id, 'Expedition complete.') });
     if ($('#model'))
       window.mountModel($('#model'), byId.get(state.id));
-    const experiment = $('[data-reservoir-experiment]');
-    const reservoirChallenge = $('[data-reservoir-challenge]');
-    if (experiment) activeReservoir = reservoir.mountExperiment(experiment, reservoirSession);
-    else if (reservoirChallenge) {
-      const lesson = byId.get(state.id);
-      activeReservoir = reservoir.mountChallenge(reservoirChallenge, reservoirSession, () => finishReservoirLesson(lesson));
-    }
+    const calculus = calculusLessons.get(state.id);
+    const experiment = $('[data-calculus-experiment]');
+    const challenge = $('[data-calculus-challenge]');
+    if (experiment) activeCalculus = calculus.mountExperiment(experiment, calculus.session);
+    else if (challenge) activeCalculus = calculus.mountChallenge(challenge, calculus.session, () => finishCalculusLesson(byId.get(state.id)));
     const fractionLessonRoot = $('[data-fraction-lesson]');
     if (fractionLessonRoot)
       activeFraction = mountFractionLesson(fractionLessonRoot, byId.get(state.id));
@@ -640,14 +641,14 @@
       lessonSession(l).step = step;
       save();
       render();
-      if (isReservoir(l.id)) ($('[data-reservoir-heading]') || $('.steps [data-step="' + step + '"]'))?.focus();
+      if (calculusLessons.has(l.id)) ($('[data-calculus-heading]') || $('.steps [data-step="' + step + '"]'))?.focus();
       return;
     }
     if (d.approach !== undefined && l) {
       lessonSession(l).approach = Number(d.approach);
       save();
       render();
-      if (isReservoir(l.id)) $('[data-approach="' + Number(d.approach) + '"]')?.focus();
+      if (calculusLessons.has(l.id)) $('[data-approach="' + Number(d.approach) + '"]')?.focus();
       return;
     }
     if (d.answer !== undefined && l) {

@@ -7,7 +7,7 @@ const storageKey = 'mathlands-reservoir-v1';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const answer = page => page.getByRole('spinbutton', { name: 'Net change (liters)' });
 const result = (page, key) => page.locator(`[data-rv-result="${key}"]`);
-const status = page => page.locator('[data-rv-status]');
+const status = page => page.getByRole('status', { name: 'Answer feedback' });
 const evidence = page => page.getByText('Independently demonstrated', { exact: true });
 const xp = page => page.locator('.head-stat.xp');
 
