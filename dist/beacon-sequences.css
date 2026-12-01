@@ -1,0 +1,25 @@
+.calculus-activity .beacon-rules { grid-template-columns:repeat(2,minmax(0,1fr)); margin:.75rem 0; }
+.beacon-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:.65rem 0 .85rem; }
+.beacon-controls button[aria-disabled="true"] { opacity:.55; cursor:default; }
+.beacon-explanation { margin:.65rem 0 .85rem; font-size:.9rem; }
+.beacon-grid { stroke:#cfd8c9; }
+.beacon-axis { fill:none; stroke:#445b4b; stroke-width:1.25; }
+.beacon-arithmetic { fill:#f5f7ee; stroke:#28645d; stroke-width:2.3; }
+.beacon-geometric { fill:#9b4d25; }
+.calculus-figure.beacon-figure figcaption { display:flex; justify-content:center; flex-wrap:wrap; gap:.35rem 1rem; }
+.beacon-figure figcaption b { color:#28645d; }
+.beacon-figure figcaption span + span b { color:#9b4d25; }
+.beacon-table {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:collapse;
+  text-align:center;
+  font-size:.9rem;
+  font-variant-numeric:tabular-nums;
+}
+.beacon-table th, .beacon-table td { padding:.35rem .2rem; border-bottom:1px solid #d6ddcf; }
+.beacon-table thead { background:#ebf1e8; }
+.beacon-table tbody tr:last-child { background:#f4f1df; font-weight:650; }
+@media (max-width:360px) {
+  .calculus-activity .beacon-rules { grid-template-columns:1fr; gap:.5rem; }
+}

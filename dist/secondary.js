@@ -303,13 +303,10 @@
     Q('For inputs 0, 1, 2, 3, which positive outputs follow one exponential rule?','4, 12, 36, 108',['4, 8, 12, 16','4, 9, 16, 25','4, 8, 20, 48'],'Each successive output is three times the preceding one.')
   ]);
   lesson('g9-sequences',4,'Beacon by Beacon','HSF-BF.A · HSF-IF.A','Represent arithmetic and geometric sequences explicitly and recursively.','5-patterns g9-exponential','g12-series',[
-    'Lay five stones around the first beacon and three more than the previous count around each later beacon. A recursive rule tells a builder what to do next.',
-    'Plot beacon number against its stone count using separate dots. Skipping ahead from beacon 1 to beacon n adds the same difference n − 1 times.',
+    'Start two trails with five stones at their first beacons. On one trail, add three stones at each step. On the other, double the last count. A recursive rule tells a builder what to do next.',
+    'Plot beacon number against its stone count using separate dots. From beacon 1 to beacon n, the arithmetic trail adds the same difference n − 1 times and the geometric trail repeats the same multiplier n − 1 times.',
     'An arithmetic sequence has aₙ = a₁ + (n − 1)d. A geometric sequence has aₙ = a₁rⁿ⁻¹. State the starting index and first term for a recursive rule.'
-  ],M('line',5,3,'Build a trail starting with 5 stones and adding 3 at each beacon.','Beacon',[[1,'5 stones','Start'],[2,'8 stones','5 + 3'],[4,'14 stones','5 + 3 × 3'],[8,'26 stones','5 + 7 × 3']]),[
-    Q('A sequence starts at 7 and adds 4 each term. What is term 6?','27',['31','24','11'],'There are five additions between terms 1 and 6, giving 7 + 5 × 4.'),
-    Q('What recursion describes 2, 6, 18, 54, …?','Start at 2 and triple the last term',['Start at 2 and add 4','Start at 6 and triple the last term','Start at 2 and square the last term'],'The ratio between every two successive terms is 3.')
-  ]);
+  ],null,[]);
   lesson('g9-data',2,'The Forecast Desk','HSS-ID','Compare distributions, interpret fitted lines and inspect residuals.','g8-association g6-data','g11-inference',[
     'A forecast predicts that a ferry will take 20 minutes. An actual trip taking 24 minutes leaves a positive residual of 4 minutes.',
     'Plot residuals above and below zero. A curved pattern suggests the fitted straight line misses a systematic feature of the data.',
