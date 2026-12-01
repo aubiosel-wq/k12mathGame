@@ -331,12 +331,6 @@
           path('M'+screen.map(p=>p.join(' ')).join('L')+'Z',colors.green,1.5,colors.pale)+
           screen.map(([x,y],i)=>circle(x,y,i===index?6:3.5,i===index?colors.gold:colors.green)).join('')+label(270,150,'x',13)+label(96,17,'y',13);
       }
-      case 'g12-integral': {
-        const x=57+68*n,y=140-33*n;
-        return path('M54 140H304 M57 143V18',colors.green,1.5)+
-          path(`M57 140H${x}V${y}Z`,colors.green,1.4,colors.pale)+path('M57 140L275 34',colors.ink,2)+
-          label(x,154,n+' min',12)+label(40,y,2*n,12)+label(80,17,'L/min',12);
-      }
       case 'g12-derivative': {
         const dt=parseFloat(row.input), px=t=>54+126*(t-2),py=s=>145-7*(s-4);
         const curve=Array.from({length:43},(_,i)=>{const t=2+i/20;return [px(t),py(t*t)].join(' ');});

@@ -583,10 +583,7 @@
     'A flow meter records water entering a tank in liters per minute. Multiply each short time interval by a representative rate and sum to estimate the added water.',
     'Place thin rectangles beneath a flow-rate graph. Their signed areas approximate the net volume change. Finer partitions approach the exact accumulation for continuous rates.',
     'If F′ = f on [a,b] for continuous f, then ∫ₐᵇ f(x) dx = F(b) − F(a). A negative rate contributes negative net change.'
-  ],M('area',2,4,'Flow rate r(t) = 2t L/min. Accumulation from time zero is t² liters.','Elapsed time',[[1,'1 L','Triangle area ½ × 1 × 2'],[2,'4 L','Triangle area ½ × 2 × 4'],[3,'9 L','Triangle area ½ × 3 × 6']]),[
-    Q('A tank gains 4 L/min for 3 minutes and loses 2 L/min for 1 minute. What is the net change?','+10 L',['+14 L','+6 L','+2 L'],'Signed accumulation is 4 × 3 + (−2) × 1 = 10 liters.'),
-    Q('Evaluate the integral of 3x² from 1 to 2.','7',['8','3','9'],'An antiderivative is x³. Evaluate 2³ − 1³ = 7.')
-  ]);
+  ],null,[]);
 
   window.SECONDARY_LESSONS = lessons;
 })();
