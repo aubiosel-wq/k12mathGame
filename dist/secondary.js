@@ -49,13 +49,10 @@
     Q('Two lanterns flash together now and then every 6 and 8 seconds. When do they next coincide?','24 seconds',['14 seconds','48 seconds','2 seconds'],'The earliest positive multiple shared by 6 and 8 is 24.')
   ]);
   lesson('g6-decimals',1,'Market Ledger','6.NS.B','Compute with multidigit numbers and decimals and track units.','5-decimals 5-operations','g7-percent',[
-    'Three lengths of cord cost 2.40 coins apiece. Make three piles of two coins and forty hundredths to obtain 7.20 coins.',
-    'Represent 2.4 as two whole grids and four tenths. Three sets contain six wholes and twelve tenths, or 7.2 wholes.',
-    'Using hundredths, 240 × 3 = 720 hundredths. For division by a decimal, multiply dividend and divisor by the same power of ten.'
-  ],M('groups',3,2,'Bundle cord priced at 2.40 coins per length.','Lengths',[[1,'2.40 coins','240 hundredths'],[3,'7.20 coins','720 hundredths'],[5,'12.00 coins','1,200 hundredths']]),[
-    Q('A 7.5 m coil is cut into lengths of 0.3 m. How many full lengths are there?','25',['2.5','250','22.5'],'Rescale both measurements to tenths of a meter. Divide 75 by 3.'),
-    Q('Four 1.25 kg sacks and one 0.60 kg sack weigh how much altogether?','5.60 kg',['5.06 kg','7.40 kg','4.60 kg'],'Four times 1.25 is 5.00. Add the remaining 0.60 kg.')
-  ]);
+    'Two cord bundles at 2.40 coins apiece cost 4.80 coins. Add the cost of a canvas patch to find the basket total. Subtract the total from the payment to find your change.',
+    'Line up the decimal points so ones, tenths, and hundredths stay in the same columns. Regroup any time ten units of one place make one unit of the next.',
+    'Use hundredths as a common unit. Adding 2.40 and 1.25 gives 240 + 125 = 365 hundredths, or 3.65. For division by a decimal, multiply dividend and divisor by the same power of ten.'
+  ],null,[]);
   lesson('g6-integers',1,'Above and Below Sea Level','6.NS.C','Compare signed numbers, opposites and absolute distances.','5-coordinates 5-decimals','g7-signed g8-distance',[
     'The diving bell is 4 m below the harbor surface. Its elevation is −4 m, while its distance from the surface is 4 m.',
     'On a vertical number line, +4 and −4 lie the same distance from zero on opposite sides. A point farther down has a smaller elevation.',

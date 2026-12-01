@@ -1,0 +1,22 @@
+.market-items { list-style:none; padding:0; margin:.85rem 0; border:1px solid #d4ddcb; border-radius:8px; }
+.market-items li {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:.2rem .6rem;
+  padding:.5rem .65rem;
+}
+.market-items li + li { border-top:1px solid #d4ddcb; }
+.market-items p { margin:0; font-size:.88rem; }
+.market-quantity { display:flex; gap:.35rem; align-items:center; font-variant-numeric:tabular-nums; }
+.market-quantity button { min-width:38px; min-height:38px; padding:0; font-size:1.15rem; }
+.market-quantity > span { min-width:1.25em; text-align:center; font-weight:700; }
+.market-quantity button[aria-disabled="true"], [data-market-check][aria-disabled="true"] { opacity:.55; cursor:default; }
+.market-items .market-line { grid-column:1/-1; font-variant-numeric:tabular-nums; color:#405a48; }
+.market-line:empty { display:none; }
+.market-total, .market-change:not(:empty) { padding:.55rem .65rem; border:1px solid #c9d2c3; border-radius:8px; background:#edf4e9; }
+.market-total > div, .market-change > div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.2rem .45rem; }
+.market-total strong, .market-change strong { font-size:1.1rem; font-variant-numeric:tabular-nums; }
+.market-total p, .market-change p { margin:.2rem 0 0; font-size:.88rem; }
+.calculus-activity .market-payment { margin:.75rem 0 .55rem; }
+.market-change:not(:empty) { margin-top:.65rem; }
