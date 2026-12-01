@@ -9,7 +9,7 @@
     return { firstAnswer, lastAnswer, hintUsed: raw?.hintUsed === true };
   }
 
-  function createSession({ storageKey, modelSettings, question, storage, onStorageError }) {
+  function createSession({ storageKey, modelSettings, question, previousQuestion, storage, onStorageError }) {
     if (storage === undefined) {
       try { storage = window.localStorage; } catch { storage = null; }
     }
@@ -17,12 +17,28 @@
     let state = restore();
     let sessionOnly = false;
 
+    function itemAt(index, legacyItemCount) {
+      if (index + 1 < legacyItemCount) return previousQuestion(index);
+      const legacyTransfers = Math.max(0, legacyItemCount - 1);
+      return question(index < 0 ? index : index - legacyTransfers, index);
+    }
+
     function restore(raw) {
       const saved = raw?.version === 1 ? raw : {};
       const guided = attempt(saved.guided);
-      const transfers = guided.lastAnswer === question(-1).exact && Array.isArray(saved.transfers)
-        ? saved.transfers.map(attempt) : [];
-      return { version: 1, model: modelSettings(saved.model), guided, transfers };
+      const savedTransfers = Array.isArray(saved.transfers) ? saved.transfers : [];
+      let legacyItemCount = 0;
+      if (previousQuestion && (guided.firstAnswer !== null || guided.hintUsed)) {
+        // Unmarked saves used the previous question at every persisted position.
+        legacyItemCount = Number.isInteger(saved.legacyItemCount)
+          ? Math.max(0, Math.min(saved.legacyItemCount, savedTransfers.length + 1))
+          : savedTransfers.length + 1;
+      }
+      const transfers = guided.lastAnswer === itemAt(-1, legacyItemCount).exact ? savedTransfers.map(attempt) : [];
+      return {
+        version: 1, model: modelSettings(saved.model), guided, transfers,
+        ...(previousQuestion ? { legacyItemCount } : {})
+      };
     }
 
     function sync() {
@@ -53,12 +69,12 @@
     function view() {
       sync();
       const index = state.transfers.length - 1;
-      const item = question(index);
+      const item = itemAt(index, state.legacyItemCount ?? 0);
       const current = index < 0 ? state.guided : state.transfers[index];
       let completed = false;
       let independent = false;
       state.transfers.forEach((record, i) => {
-        const exact = question(i).exact;
+        const exact = itemAt(i, state.legacyItemCount ?? 0).exact;
         if (record.lastAnswer === exact) {
           completed = true;
           if (!record.hintUsed && record.firstAnswer === exact) independent = true;
