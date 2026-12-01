@@ -294,14 +294,11 @@
     Q('A glider height is h = −(t − 4)² + 16. When does it reach its maximum?','At t = 4',['At t = 16','At t = 0','At t = −4'],'The squared term is smallest at zero, which occurs when t is 4.'),
     Q('Solve x² − 5x + 6 = 0.','x = 2 or 3',['x = −2 or −3','x = 1 or 6','x = 5 or 6'],'Factor as (x − 2)(x − 3). A product is zero when either factor is zero.')
   ]);
-  lesson('g9-exponential',4,'The Doubling Vault','HSF-LE','Distinguish repeated addition from repeated multiplication.','g7-percent g8-exponents','g11-log g12-series',[
-    'Vault A gains 3 coins daily. Vault B doubles daily. Equal additions create steady growth, while repeated doubling changes the size of each new gain.',
-    'Plot equal input steps. A linear table has equal differences. An exponential table with positive outputs has equal ratios.',
-    'A discrete growth model is A(t) = A₀bᵗ. The initial quantity is A₀. A factor 0 < b < 1 gives decay, and b > 1 gives growth for A₀ > 0.'
-  ],M('plot',2,3,'Start with three coins and double at the end of each day.','Days',[[0,'3 coins','Initial value'],[1,'6 coins','Multiply by 2'],[2,'12 coins','Multiply by 2 again'],[3,'24 coins','Three doublings']]),[
-    Q('A 500-unit stock loses 10% per week. Which model gives its size after t weeks?','500(0.9)ᵗ',['500 − 10t','500(1.1)ᵗ','500(0.1)ᵗ'],'Each week retains 90% of the previous stock.'),
-    Q('For inputs 0, 1, 2, 3, which positive outputs follow one exponential rule?','4, 12, 36, 108',['4, 8, 12, 16','4, 9, 16, 25','4, 8, 20, 48'],'Each successive output is three times the preceding one.')
-  ]);
+  lesson('g9-exponential',4,'The Doubling Vault','HSF-LE','Compare fixed additions, exponential growth, and exponential decay.','g7-percent g8-exponents','g11-log g12-series',[
+    'Three vaults start with the same balance. One gains 3 credits daily, one doubles daily, and one keeps a fixed fraction of its current balance at the end of each day.',
+    'Plot balances at equal time steps. The linear balance has equal differences. The exponential balances have constant ratios, above 1 for growth and below 1 for decay.',
+    'For a fixed addition d, A(t) = A₀ + dt. With a constant factor b, A(t) = A₀bᵗ. A factor 0 < b < 1 gives decay, and b > 1 gives growth for A₀ > 0.'
+  ],null,[]);
   lesson('g9-sequences',4,'Beacon by Beacon','HSF-BF.A · HSF-IF.A','Represent arithmetic and geometric sequences explicitly and recursively.','5-patterns g9-exponential','g12-series',[
     'Start two trails with five stones at their first beacons. On one trail, add three stones at each step. On the other, double the last count. A recursive rule tells a builder what to do next.',
     'Plot beacon number against its stone count using separate dots. From beacon 1 to beacon n, the arithmetic trail adds the same difference n − 1 times and the geometric trail repeats the same multiplier n − 1 times.',

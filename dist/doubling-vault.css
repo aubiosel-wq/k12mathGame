@@ -1,0 +1,33 @@
+.calculus-activity .vault-controls { grid-template-columns:repeat(2,minmax(0,1fr)); margin:.75rem 0; }
+.vault-controls .calculus-choices { gap:.15rem .45rem; }
+.vault-readout dl { grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.45fr); }
+.vault-readout dl > div { display:grid; grid-template-rows:1fr auto; }
+.vault-readout dd { font-size:clamp(.88rem,3.9vw,1.1rem); }
+.vault-explanation { margin:.65rem 0 .85rem; font-size:.9rem; }
+.vault-grid { stroke:#cfd8c9; }
+.vault-axis { fill:none; stroke:#445b4b; stroke-width:1.25; }
+.vault-fixed { fill:#f5f7ee; stroke:#28645d; stroke-width:2.3; }
+.vault-growth { fill:#9b4d25; }
+.vault-decay { fill:#465c83; }
+.calculus-figure.vault-figure figcaption { display:flex; justify-content:center; flex-wrap:wrap; gap:.35rem .8rem; }
+.vault-figure figcaption b { color:#28645d; }
+.vault-figure figcaption span:nth-child(2) b { color:#9b4d25; }
+.vault-figure figcaption span:nth-child(3) b { color:#465c83; }
+.vault-table {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:collapse;
+  text-align:center;
+  font-size:.85rem;
+  font-variant-numeric:tabular-nums;
+}
+.vault-table th, .vault-table td { padding:.35rem .2rem; border-bottom:1px solid #d6ddcf; overflow-wrap:anywhere; }
+.vault-table thead th:first-child { width:14%; }
+.vault-table thead th:last-child { width:38%; }
+.vault-table thead { background:#ebf1e8; }
+.vault-table tbody tr:last-child { background:#f4f1df; font-weight:650; }
+@media (max-width:360px) {
+  .calculus-activity .vault-controls { grid-template-columns:1fr; gap:.5rem; }
+  .vault-readout dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .vault-readout dl > div:last-child { grid-column:1/-1; }
+}
