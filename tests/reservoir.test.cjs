@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { browserModules, memoryStorage, snapshot } = require('./browser-module.cjs');
+const { browserModules, browserModulesWithGlobals, memoryStorage, snapshot } = require('./browser-module.cjs');
 
 const { ReservoirAccumulator: { calculate, calculateAccumulation, createSession, storageKey } } = browserModules('calculus-lesson.js', 'reservoir.js');
 
@@ -229,6 +229,29 @@ test('experiment settings survive reopening and a stale item cannot consume a ne
   second.next('transfer-1');
   assert.equal(first.submit('transfer-1', 0), 'stale');
   assert.equal(first.view().attempt.firstAnswer, null);
+});
+
+test('rapid model input is applied immediately while one locked save collects the settings', () => {
+  const writes = [];
+  const navigator = { locks: { request(key, action) {
+    assert.equal(key, storageKey);
+    writes.push(action);
+  } } };
+  const { ReservoirAccumulator } = browserModulesWithGlobals({ navigator }, 'calculus-lesson.js', 'reservoir.js');
+  const storage = memoryStorage();
+  const session = ReservoirAccumulator.createSession({ storage });
+
+  session.changeExperiment({ b: 2.75 });
+  session.changeExperiment({ b: 2.5 });
+  session.changeExperiment({ a: 0.5 });
+  session.changeExperiment({ b: 2, flow: 'curved', graphView: 'accumulation' });
+  const expected = { a: 0.5, b: 2, n: 4, method: 'midpoint', flow: 'curved', graphView: 'accumulation' };
+  assert.deepEqual(snapshot(session.experimentModel()), expected);
+  assert.equal(session.view().model.b, 3);
+  assert.equal(writes.length, 1);
+  writes.shift()();
+  const reopened = ReservoirAccumulator.createSession({ storage });
+  assert.deepEqual(snapshot(reopened.experimentModel()), expected);
 });
 
 test('legacy attempts keep their original answers and evidence before a fresh interval', () => {

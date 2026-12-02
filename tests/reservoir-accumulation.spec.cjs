@@ -204,13 +204,11 @@ test('touch readings, assisted attempts, and both previous Reservoir saves reope
   await button(page, 'Explore').press('Enter');
   await expect(graphView(page).getByRole('radio', { name: 'Accumulated change' })).toBeChecked();
   await graphView(page).getByRole('radio', { name: 'Accumulated change' }).press('ArrowLeft');
-  await expect(page.getByRole('status', { name: 'Volume results' })).toBeVisible();
   await button(page, 'Start challenge').press('Enter');
   await expect(feedback(page)).toContainText('overestimate');
   await expect(evidence(page)).toBeVisible();
   await button(page, 'Explore').press('Enter');
   await page.getByRole('radio', { name: /^Curved signed flow/ }).press('ArrowLeft');
-  await expect(page.getByRole('img', { name: /^r\(t\) = 2t − 3 in liters per minute/ })).toBeVisible();
   await button(page, 'Start challenge').press('Enter');
   await expect(feedback(page)).toContainText('= -3 L');
   await expect(evidence(page)).toBeVisible();

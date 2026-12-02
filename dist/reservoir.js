@@ -126,7 +126,24 @@
     const accumulation = calculus.createSession({
       ...options, storageKey: accumulationStorageKey, modelSettings: () => ({}), question: accumulationQuestion
     });
-    return { ...linear, curved, accumulation };
+    let pendingModel = null;
+
+    function experimentModel() {
+      const { model } = linear.view();
+      return pendingModel ? modelSettings({ ...model, ...pendingModel }) : model;
+    }
+
+    function changeExperiment(patch) {
+      const saving = pendingModel !== null;
+      pendingModel = { ...pendingModel, ...patch };
+      // Apply controls immediately and merge rapid changes into the next locked save.
+      if (!saving) linear.update(() => {
+        linear.setModel(pendingModel);
+        pendingModel = null;
+      });
+    }
+
+    return { ...linear, curved, accumulation, experimentModel, changeExperiment };
   }
 
   function graph(result) {
@@ -236,7 +253,7 @@
 
   function mountExperiment(root, session) {
     const controller = new AbortController();
-    const initial = session.view().model;
+    const initial = session.experimentModel();
     const endpointRule = 'Endpoint a must be at or before endpoint b.';
     root.innerHTML = `<div class="calculus-activity">
       <h2 data-calculus-heading tabindex="-1">Reservoir flow experiment</h2>
@@ -300,7 +317,7 @@
     const picture = root.querySelector('[data-rv-graph]');
 
     function draw() {
-      const model = session.view().model;
+      const model = session.experimentModel();
       for (const field of fields) {
         const value = model[field.dataset.rvControl];
         if (field.type === 'radio') field.checked = field.value === value;
@@ -330,26 +347,21 @@
         (rounded ? `<p class="rv-rounding">${roundingNote} Absolute error uses the unrounded values.</p>` : '');
     }
 
-    root.addEventListener('input', async event => {
+    root.addEventListener('input', event => {
       const field = event.target;
       const key = field.dataset.rvControl;
       if (!key) return;
-      const value = field.type === 'range' ? field.valueAsNumber : field.value;
-      const feedback = await session.update(() => {
-        if (key !== 'a' && key !== 'b') {
-          session.setModel({ [key]: value });
-          return null;
-        }
-        const { a, b } = session.view().model;
+      let value = field.type === 'range' ? field.valueAsNumber : field.value;
+      if (key === 'a' || key === 'b') {
+        const { a, b } = session.experimentModel();
         const next = key === 'a' ? Math.min(value, b) : Math.max(value, a);
-        session.setModel({ [key]: next });
         const other = key === 'a' ? 'b' : 'a';
-        return next === value ? endpointRule : `Endpoint ${key} stopped at endpoint ${other} (${format(next)} min).`;
-      });
-      if (root.isConnected) {
-        if (feedback && endpointFeedback.textContent !== feedback) endpointFeedback.textContent = feedback;
-        draw();
+        const feedback = next === value ? endpointRule : `Endpoint ${key} stopped at endpoint ${other} (${format(next)} min).`;
+        if (endpointFeedback.textContent !== feedback) endpointFeedback.textContent = feedback;
+        value = next;
       }
+      session.changeExperiment({ [key]: value });
+      draw();
     }, { signal: controller.signal });
     draw();
     return { destroy: () => controller.abort() };
@@ -494,7 +506,7 @@
   }
 
   function mountChallenge(root, session, onComplete) {
-    const { flow, graphView } = session.view().model;
+    const { flow, graphView } = session.experimentModel();
     if (graphView === 'accumulation') return mountAccumulationChallenge(root, session.accumulation, onComplete);
     if (flow === 'curved') return mountCurvedChallenge(root, session.curved, onComplete);
     return calculus.mountChallenge(root, session, onComplete, {
