@@ -8,3 +8,15 @@
 .rv-endpoint { stroke:#49585a; stroke-width:1; stroke-dasharray:3 4; }
 .rv-endpoint-feedback { margin:0 0 .65rem; font-size:.9rem; }
 .rv-rounding { margin:.55rem 0 0; font-size:.87rem; }
+.rv-accumulation-curve { fill:none; stroke:#234e44; stroke-width:2.5; }
+.rv-accumulation-point { fill:#234e44; }
+.rv-minimum-point { fill:#f4d69f; stroke:#8a581f; stroke-width:2; }
+.rv-return-point { fill:#d7ebd6; stroke:#2b6c56; stroke-width:2; }
+.rv-return-band { fill:#76ac96; fill-opacity:.23; stroke:#45806a; stroke-dasharray:3 3; }
+.rv-accumulation-note { margin:.55rem 0 0; }
+.rv-readings { margin:.85rem 0 0; padding:.65rem .75rem; border:1px solid #c5cebd; border-radius:8px; background:#f5f7ee; }
+.rv-readings summary { cursor:pointer; font-weight:650; }
+.rv-readings summary:focus-visible { outline:3px solid #ad742e; outline-offset:3px; }
+.rv-readings table { width:100%; margin-top:.6rem; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.rv-readings caption { text-align:left; font-weight:650; }
+.rv-readings :is(th,td) { padding:.35rem .4rem; border-bottom:1px solid #c5cebd; text-align:left; }

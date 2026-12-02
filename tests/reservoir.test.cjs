@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { browserModules, memoryStorage, snapshot } = require('./browser-module.cjs');
 
-const { ReservoirAccumulator: { calculate, createSession, storageKey } } = browserModules('calculus-lesson.js', 'reservoir.js');
+const { ReservoirAccumulator: { calculate, calculateAccumulation, createSession, storageKey } } = browserModules('calculus-lesson.js', 'reservoir.js');
 
 test('the three rectangle methods use the expected sample points and signed areas', () => {
   for (const [method, sample, estimate] of [['left', 0, 6.75], ['midpoint', 0.375, 9], ['right', 0.75, 11.25]]) {
@@ -96,6 +96,58 @@ test('curved signed volumes handle intervals on either side of the zero crossing
   }
 });
 
+test('curved accumulation gives the specified readings, minimum, and adjacent return bracket', () => {
+  for (const [a, values, bracket] of [
+    [0, [[0, 0], [1, -2 / 3], [1.5, -3 / 8], [1.75, 7 / 192], [2, 2 / 3]], [1.5, 1.75]],
+    [0.5, [[0.5, 0], [1, -5 / 24], [1.25, -9 / 64], [1.5, 1 / 12]], [1.25, 1.5]]
+  ]) {
+    const flow = 'curved';
+    const result = calculateAccumulation({ a, b: 2, flow });
+    for (const [time, expected] of values) {
+      const reading = result.readings.find(point => point.time === time);
+      assert.ok(Math.abs(reading.change - expected) < 1e-14, `a = ${a}, t = ${time}`);
+      assert.equal(reading.slope, time ** 2 - 1);
+      assert.equal(reading.change, calculate({ a, b: time, flow }).exact);
+    }
+    assert.equal(result.minimum.time, 1);
+    assert.equal(result.minimum.slope, 0);
+    const { before, after } = result.recovery;
+    assert.deepEqual([before.time, after.time], bracket);
+    assert.ok(before.change < 0 && after.change > 0);
+    assert.equal(calculateAccumulation({ a, b: before.time, flow }).recovery, null);
+    assert.deepEqual(snapshot(calculateAccumulation({ a, b: after.time, flow }).recovery), snapshot(result.recovery));
+  }
+});
+
+test('collapsed, falling, and rising intervals keep the correct reference and minimum', () => {
+  const flow = 'curved';
+  for (const time of [0, 1, 2, 3]) {
+    const { readings, minimum, recovery } = calculateAccumulation({ a: time, b: time, flow });
+    assert.equal(readings.length, 1);
+    assert.deepEqual([minimum.time, minimum.change, recovery], [time, 0, null]);
+  }
+  const falling = calculateAccumulation({ a: 0, b: 0.5, flow });
+  assert.equal(falling.minimum.time, 0.5);
+  assert.equal(falling.recovery, null);
+  const rising = calculateAccumulation({ a: 1, b: 2, flow });
+  assert.equal(rising.minimum.time, 1);
+  assert.equal(rising.readings.at(-1).change, 4 / 3);
+  assert.equal(rising.recovery, null);
+  assert.ok(rising.readings.slice(1).every((point, i) => point.change > rising.readings[i].change));
+});
+
+test('both linear presets use the same accumulation baseline and report a return on an exact reading', () => {
+  const signed = calculateAccumulation({ a: 1, b: 3, flow: 'signed' });
+  assert.deepEqual(snapshot(signed.minimum), { time: 1.5, change: -0.25, slope: 0 });
+  assert.equal(signed.recovery.after.time, 2);
+  assert.equal(signed.recovery.after.change, 0);
+  assert.equal(signed.readings.at(-1).change, 2);
+  const inflow = calculateAccumulation({ a: 1, b: 3, flow: 'inflow' });
+  assert.equal(inflow.recovery, null);
+  assert.equal(inflow.minimum.time, 1);
+  assert.equal(inflow.readings.at(-1).change, 8);
+});
+
 test('a zero-width interval has zero volumes, rectangle estimate, and error', () => {
   for (const flow of ['inflow', 'signed', 'curved']) {
     for (const method of ['left', 'midpoint', 'right']) {
@@ -172,7 +224,7 @@ test('experiment settings survive reopening and a stale item cannot consume a ne
   assert.equal(first.submit('transfer-1', ''), 'invalid');
   assert.equal(first.view().attempt.firstAnswer, null);
   const second = createSession({ storage });
-  assert.deepEqual(snapshot(second.view().model), { flow: 'signed', a: 0.75, b: 2, n: 64, method: 'right' });
+  assert.deepEqual(snapshot(second.view().model), { flow: 'signed', a: 0.75, b: 2, n: 64, method: 'right', graphView: 'rate' });
   second.reveal('transfer-1');
   second.next('transfer-1');
   assert.equal(first.submit('transfer-1', 0), 'stale');
@@ -254,4 +306,33 @@ test('curved answers survive reload independently of older linear evidence', () 
   reopened.curved.next(fresh.item.id);
   assert.equal(reopened.curved.view().item.formula, 'r(t) = 2(t² − 1)');
   assert.equal(reopened.curved.view().item.net, '-0.75 L');
+});
+
+test('accumulation transfers persist independently and give a distinct start after help', () => {
+  const storage = memoryStorage();
+  const first = createSession({ storage });
+  first.setModel({ flow: 'curved', graphView: 'accumulation', a: 0.5, b: 2 });
+  const guided = first.accumulation.view().item;
+  first.accumulation.submit(guided.id, guided.exact);
+  first.accumulation.next(guided.id);
+  const transfer = first.accumulation.view().item;
+  assert.equal(transfer.a, 0.5);
+  assert.equal(transfer.bracket, 'between minutes 1.25 and 1.5');
+  first.accumulation.submit(transfer.id, 2);
+  first.accumulation.reveal(transfer.id);
+  const reopened = createSession({ storage });
+  assert.equal(reopened.view().model.graphView, 'accumulation');
+  assert.equal(reopened.view().model.a, 0.5);
+  assert.equal(reopened.curved.view().evidence, null);
+  assert.deepEqual(snapshot(reopened.accumulation.view().attempt), { firstAnswer: 2, lastAnswer: 2, hintUsed: true });
+  reopened.accumulation.submit(transfer.id, transfer.exact);
+  assert.equal(reopened.accumulation.view().evidence, 'practiced');
+  reopened.accumulation.next(transfer.id);
+  const fresh = reopened.accumulation.view().item;
+  assert.equal(fresh.a, 0.75);
+  assert.equal(fresh.bracket, 'between minutes 1 and 1.25');
+  assert.equal(reopened.accumulation.submit(transfer.id, transfer.exact), 'stale');
+  reopened.accumulation.submit(fresh.id, fresh.exact);
+  assert.equal(reopened.accumulation.submit(fresh.id, fresh.exact), 'stale');
+  assert.equal(createSession({ storage }).accumulation.view().evidence, 'independently-demonstrated');
 });

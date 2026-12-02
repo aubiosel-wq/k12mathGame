@@ -5,7 +5,9 @@
   const lessonId = 'g12-integral';
   const storageKey = 'mathlands-reservoir-v1';
   const curvedStorageKey = 'mathlands-reservoir-curved-v1';
+  const accumulationStorageKey = 'mathlands-reservoir-accumulation-v1';
   const endpointLimit = 3;
+  const endpointStep = 0.25;
   const partitionLimit = 64;
   const samplePositions = { left: 0, midpoint: 0.5, right: 1 };
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,18 +46,19 @@
   }
 
   function normalizeEndpoint(value, fallback) {
-    return Number.isFinite(value) ? Math.max(0, Math.min(endpointLimit, Math.round(value * 4) / 4)) : fallback;
+    return Number.isFinite(value) ? Math.max(0, Math.min(endpointLimit, Math.round(value / endpointStep) * endpointStep)) : fallback;
   }
 
   function modelSettings(raw) {
-    const { n, method, flow } = raw ?? {};
+    const { n, method, flow, graphView } = raw ?? {};
     const b = normalizeEndpoint(raw?.b, endpointLimit);
     return {
       a: Math.min(normalizeEndpoint(raw?.a, 0), b),
       b,
       n: Number.isInteger(n) && n >= 1 && n <= partitionLimit ? n : 4,
       method: Object.hasOwn(samplePositions, method) ? method : 'midpoint',
-      flow: Object.hasOwn(rates, flow) ? flow : 'inflow'
+      flow: Object.hasOwn(rates, flow) ? flow : 'inflow',
+      graphView: graphView === 'accumulation' ? 'accumulation' : 'rate'
     };
   }
 
@@ -87,6 +90,18 @@
     };
   }
 
+  function calculateAccumulation(raw) {
+    const { a, b, flow } = modelSettings(raw);
+    const rate = rates[flow];
+    const at = time => ({ time, change: rate.integral(a, time), slope: rate.at(time) });
+    const readings = Array.from({ length: (b - a) / endpointStep + 1 }, (_, i) => at(a + i * endpointStep));
+    const minimum = at(Math.max(a, Math.min(b, rate.zero)));
+    // The rates can switch signs only from outflow to inflow. A later zero follows a negative reading.
+    const firstReturn = readings.findIndex((reading, i) => i > 0 && reading.change >= 0 && readings[i - 1].change < 0);
+    const recovery = firstReturn < 0 ? null : { before: readings[firstReturn - 1], after: readings[firstReturn] };
+    return { a, b, readings, minimum, recovery };
+  }
+
   function previousQuestion(index) {
     if (index < 0) return { id: 'guided', a: 0, b: 2, constant: -3, ...volumes(0, 2, rates.signed) };
     // Each new interval has a unique length. Alternate whether inflow or outflow wins.
@@ -108,7 +123,10 @@
     const curved = calculus.createSession({
       ...options, storageKey: curvedStorageKey, modelSettings: () => ({}), question: curvedQuestion
     });
-    return { ...linear, curved };
+    const accumulation = calculus.createSession({
+      ...options, storageKey: accumulationStorageKey, modelSettings: () => ({}), question: accumulationQuestion
+    });
+    return { ...linear, curved, accumulation };
   }
 
   function graph(result) {
@@ -148,13 +166,81 @@
     </svg>`;
   }
 
+  function accumulationGraph({ a, b, readings, minimum, recovery }) {
+    const start = readings[0];
+    const end = readings.at(-1);
+    const low = Math.min(-1, Math.floor(minimum.change));
+    const high = Math.max(1, Math.ceil(end.change));
+    const step = Math.max(1, Math.ceil((high - low) / 6));
+    const floor = Math.floor(low / step) * step;
+    const ceiling = Math.ceil(high / step) * step;
+    const x = t => 49 + 293 * t / endpointLimit;
+    const y = change => 24 + (ceiling - change) * 146 / (ceiling - floor);
+    const point = (time, change) => `${x(time)} ${y(change)}`;
+    const grid = Array.from({ length: (ceiling - floor) / step + 1 }, (_, i) => floor + i * step).map(value =>
+      `<line x1="49" x2="342" y1="${y(value)}" y2="${y(value)}" class="${value === 0 ? 'rv-axis' : 'rv-gridline'}"/><text x="40" y="${y(value) + 4}" text-anchor="end">${value}</text>`).join('');
+    const ticks = [0, 1, 2, 3].map(value => `<text x="${x(value)}" y="192" text-anchor="middle">${value}</text>`).join('');
+    const dot = ({ time, change }, style, size) =>
+      `<circle class="${style}" cx="${x(time)}" cy="${y(change)}" r="${size}"/>`;
+    let returnMarker = '';
+    if (recovery) {
+      const { before, after } = recovery;
+      returnMarker = after.change === 0
+        ? dot(after, 'rv-return-point', 5)
+        : `<rect class="rv-return-band" x="${x(before.time)}" y="24" width="${x(after.time) - x(before.time)}" height="146"/>`;
+    }
+    // Endpoint slopes give the control points of the cubic antiderivative.
+    const third = (b - a) / 3;
+    const curve = b === a ? '' : `<path class="rv-accumulation-curve" d="M ${point(a, start.change)} C
+      ${point(a + third, start.change + third * start.slope)} ${point(b - third, end.change - third * end.slope)} ${point(b, end.change)}"/>`;
+    const label = `Accumulated change graph in liters, from minute ${a} to minute ${b}`;
+    return `<svg class="calculus-graph" viewBox="0 0 362 215" role="img" aria-label="${label}" aria-describedby="rv-accumulation-values">
+      ${grid}${ticks}<text x="50" y="14">Cₐ(t) in L</text><text x="342" y="210" text-anchor="end">t in min</text>
+      <line class="rv-axis" x1="49" x2="49" y1="24" y2="170"/>
+      ${returnMarker}${curve}
+      ${dot(start, 'rv-accumulation-point', 3)}${dot(end, 'rv-accumulation-point', 4)}
+      ${dot(minimum, 'rv-minimum-point', 5)}
+    </svg>`;
+  }
+
+  function recoveryText({ a, b, minimum, recovery }) {
+    if (recovery) {
+      const { before, after } = recovery;
+      if (after.change === 0) return `The reservoir returns to its starting amount at minute ${after.time}.`;
+      return `The reservoir returns to its starting amount between minutes ${before.time} and ${after.time}. ` +
+        `The change goes from ${measured(before.change, 'L')} to ${measured(after.change, 'L')}.`;
+    }
+    if (a === b) return 'The start and end are the same instant.';
+    if (minimum.time === a) return 'Accumulated change increases from the start. There is no later return in this interval.';
+    return `The reservoir stays below its starting amount through minute ${b}.`;
+  }
+
+  function drawAccumulation(panel, settings) {
+    const result = calculateAccumulation(settings);
+    const { a, b, minimum, readings } = result;
+    const end = readings.at(-1);
+    const values = readings.map(({ time, change }) => ({ time, volume: measured(change, 'L') }));
+    const rounded = values.some(({ volume }) => volume.startsWith('≈'));
+    panel.querySelector('[data-rv-accumulation-graph]').innerHTML = accumulationGraph(result);
+    panel.querySelector('#rv-accumulation-values').innerHTML = `<dl>
+      <div><dt>Change at minute ${b}</dt><dd data-rv-change>${values.at(-1).volume}</dd></div>
+      <div><dt>Minimum at minute ${minimum.time}</dt><dd data-rv-minimum>${measured(minimum.change, 'L')}</dd></div>
+      <div><dt>Slope at minute ${b}</dt><dd>${measured(end.slope, 'L/min')}</dd></div>
+    </dl><p class="rv-accumulation-note" data-rv-return>${recoveryText(result)}</p>` +
+      (a !== b && minimum.slope === 0
+        ? `<p class="rv-accumulation-note">At minute ${minimum.time} the rate is 0 L/min. The accumulated change is momentarily flat at its minimum.</p>` : '') +
+      (rounded ? `<p class="rv-rounding">${roundingNote}</p>` : '');
+    panel.querySelector('tbody').innerHTML = values.map(({ time, volume }) =>
+      `<tr><th scope="row">${time}</th><td>${volume}</td></tr>`).join('');
+  }
+
   function mountExperiment(root, session) {
     const controller = new AbortController();
     const initial = session.view().model;
     const endpointRule = 'Endpoint a must be at or before endpoint b.';
     root.innerHTML = `<div class="calculus-activity">
       <h2 data-calculus-heading tabindex="-1">Reservoir flow experiment</h2>
-      <p>Compare the signed area of the rate curve with a sum of rectangles on [a, b].</p>
+      <p>Compare signed areas with a rectangle estimate, or follow how the amount of water changes from the start of the interval.</p>
       <div class="calculus-controls">
         <fieldset class="calculus-options"><legend>Flow rate</legend><div class="calculus-choices">
           <label><input data-rv-control="flow" type="radio" name="rv-flow" value="inflow">Inflow only (r(t) = 2t)</label>
@@ -162,9 +248,9 @@
           <label><input data-rv-control="flow" type="radio" name="rv-flow" value="curved">Curved signed flow (r(t) = t² − 1)</label>
         </div></fieldset>
         <label><span class="calculus-control-label">Endpoint a (minutes)<span class="calculus-control-value" aria-hidden="true" data-rv-value="a"></span></span>
-          <input data-rv-control="a" type="range" min="0" max="${endpointLimit}" step="0.25" value="${initial.a}"></label>
+          <input data-rv-control="a" type="range" min="0" max="${endpointLimit}" step="${endpointStep}" value="${initial.a}"></label>
         <label><span class="calculus-control-label">Endpoint b (minutes)<span class="calculus-control-value" aria-hidden="true" data-rv-value="b"></span></span>
-          <input data-rv-control="b" type="range" min="0" max="${endpointLimit}" step="0.25" value="${initial.b}"></label>
+          <input data-rv-control="b" type="range" min="0" max="${endpointLimit}" step="${endpointStep}" value="${initial.b}"></label>
         <label><span class="calculus-control-label">Partition count N<span class="calculus-control-value" aria-hidden="true" data-rv-value="n"></span></span>
           <input data-rv-control="n" type="range" min="1" max="${partitionLimit}" step="1" value="${initial.n}"></label>
         <fieldset class="calculus-options"><legend>Rectangle method</legend><div class="calculus-choices">
@@ -172,31 +258,63 @@
           <label><input data-rv-control="method" type="radio" name="rv-method" value="midpoint">Midpoint</label>
           <label><input data-rv-control="method" type="radio" name="rv-method" value="right">Right</label>
         </div></fieldset>
+        <fieldset class="calculus-options"><legend>Graph view</legend><div class="calculus-choices">
+          <label><input data-rv-control="graphView" type="radio" name="rv-view" value="rate">Signed rate</label>
+          <label><input data-rv-control="graphView" type="radio" name="rv-view" value="accumulation">Accumulated change</label>
+        </div></fieldset>
       </div>
       <p class="rv-endpoint-feedback" role="status" aria-label="Endpoint feedback" aria-atomic="true">${endpointRule}</p>
-      <figure class="calculus-figure"><div data-rv-graph></div>
-        <figcaption><span>Above zero adds water. Below zero subtracts water.</span><span data-rv-interval></span>
-          <span data-rv-primitive hidden>For the curved rate, use F(t) = t³/3 − t to find the exact net change F(b) − F(a).</span>
-        </figcaption>
-      </figure>
-      <div class="calculus-readout" role="status" aria-label="Volume results" aria-atomic="true"></div>
+      <div data-rv-rate-panel>
+        <figure class="calculus-figure"><div data-rv-graph></div>
+          <figcaption><span>Above zero adds water. Below zero subtracts water.</span><span data-rv-interval></span>
+            <span data-rv-primitive hidden>For the curved rate, use F(t) = t³/3 − t to find the exact net change F(b) − F(a).</span>
+          </figcaption>
+        </figure>
+        <div class="calculus-readout" role="status" aria-label="Volume results" aria-atomic="true"></div>
+      </div>
+      <div data-rv-accumulation-panel hidden>
+        <figure class="calculus-figure"><div data-rv-accumulation-graph></div>
+          <figcaption>
+            <span>Cₐ(t) = F(t) − F(a) measures the change since minute a. Its slope Cₐ′(t) = r(t) is the signed flow rate. The reservoir returns to its starting amount when Cₐ(t) reaches 0 L again.</span>
+            <span>Move a to reset the starting amount and b to follow the change. Partition controls apply to the signed rate graph.</span>
+          </figcaption>
+        </figure>
+        <div class="calculus-readout" role="status" aria-label="Accumulated change results" aria-atomic="true"><div id="rv-accumulation-values"></div></div>
+        <details class="rv-readings">
+          <summary>Quarter-minute readings</summary>
+          <table><caption>Volume change since endpoint a</caption>
+            <thead><tr><th scope="col">Time (min)</th><th scope="col">Accumulated change (L)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </details>
+      </div>
     </div>`;
     const fields = root.querySelectorAll('[data-rv-control]');
     const values = root.querySelectorAll('[data-rv-value]');
-    const readout = root.querySelector('.calculus-readout');
+    const ratePanel = root.querySelector('[data-rv-rate-panel]');
+    const accumulationPanel = root.querySelector('[data-rv-accumulation-panel]');
+    const readout = ratePanel.querySelector('.calculus-readout');
     const endpointFeedback = root.querySelector('.rv-endpoint-feedback');
     const interval = root.querySelector('[data-rv-interval]');
     const antiderivative = root.querySelector('[data-rv-primitive]');
     const picture = root.querySelector('[data-rv-graph]');
 
     function draw() {
-      const result = calculate(session.view().model);
+      const model = session.view().model;
       for (const field of fields) {
-        const value = result[field.dataset.rvControl];
+        const value = model[field.dataset.rvControl];
         if (field.type === 'radio') field.checked = field.value === value;
         else field.value = value;
       }
-      for (const value of values) value.textContent = format(result[value.dataset.rvValue]);
+      for (const value of values) value.textContent = format(model[value.dataset.rvValue]);
+      const showAccumulation = model.graphView === 'accumulation';
+      ratePanel.hidden = showAccumulation;
+      accumulationPanel.hidden = !showAccumulation;
+      if (showAccumulation) {
+        drawAccumulation(accumulationPanel, model);
+        return;
+      }
+      const result = calculate(model);
       picture.innerHTML = graph(result);
       const rectangleWidth = measured(result.width, 'min');
       interval.textContent = `Interval [${format(result.a)}, ${format(result.b)}] min. ${result.a === result.b
@@ -324,8 +442,61 @@
     });
   }
 
+  const recoveryChoice = 1;
+  const zeroRateChoice = 2;
+  const sampleChoice = 3;
+  const transferStarts = [0.5, 0.75, 0.25];
+
+  function accumulationQuestion(index) {
+    const guided = index < 0;
+    const a = guided ? 0 : transferStarts[index % transferStarts.length];
+    const scale = guided ? 1 : 1 + Math.floor(index / transferStarts.length);
+    const { minimum, recovery: { before, after } } = calculateAccumulation({ a, b: 2, flow: 'curved' });
+    const reading = point => measured(scale * point.change, 'L');
+    const readings = (minimum.time === before.time ? [before, after] : [minimum, before, after]).map(point =>
+      `At minute ${point.time}, the change is ${reading(point)}.`);
+    const bracket = `between minutes ${before.time} and ${after.time}`;
+    const choices = [
+      { value: zeroRateChoice, label: `Least water at minute ${minimum.time}. It returns to the starting amount at the same time because the flow rate is zero.` },
+      { value: recoveryChoice, label: `Least water at minute ${minimum.time}. It returns to the starting amount ${bracket} because the accumulated change crosses zero there.` },
+      { value: sampleChoice, label: `Least water at minute ${a}, when the change is 0 L. It returns to the starting amount at minute ${after.time}, the first positive reading.` }
+    ];
+    const offset = guided ? 0 : (index + 2) % choices.length;
+    return {
+      id: guided ? 'guided' : 'transfer-' + (index + 1), a, exact: recoveryChoice,
+      formula: scale === 1 ? rates.curved.formula : `r(t) = ${scale}(t² − 1)`,
+      minimumTime: minimum.time, minimumReading: reading(minimum), bracket, readings,
+      before: { time: before.time, reading: reading(before) }, after: { time: after.time, reading: reading(after) },
+      choices: [...choices.slice(offset), ...choices.slice(0, offset)]
+    };
+  }
+
+  function mountAccumulationChallenge(root, session, onComplete) {
+    return calculus.mountChallenge(root, session, onComplete, {
+      inputName: 'reservoir-recovery',
+      inputLabel: 'Minimum and return to the starting amount',
+      missing: 'Choose an explanation before checking.',
+      choices: item => item.choices,
+      prompt: item => {
+        const note = item.readings.some(reading => reading.includes('≈')) ? ' ' + roundingNote : '';
+        return `The meter uses ${item.formula} L/min. The starting amount is measured at minute ${item.a}. ` +
+          item.readings.join(' ') + ' ' +
+          `When does the reservoir have the least water, and when does it return to its starting amount?${note}`;
+      },
+      guide: () => 'Use the rate to find where the accumulated change stops falling and starts rising. Compare two adjacent changes to locate the return to 0 L.',
+      solution: item => `The rate changes from negative to positive at minute ${item.minimumTime}, giving a flat minimum of ${item.minimumReading}. ` +
+        `The accumulated change rises from ${item.before.reading} at minute ${item.before.time} to ${item.after.reading} at minute ${item.after.time}. ` +
+        `It crosses 0 L ${item.bracket}, when the reservoir recovers its starting amount.`,
+      mistake: (item, answer) => answer === zeroRateChoice
+        ? `At minute ${item.minimumTime}, the flow rate is zero and the accumulated change is ${item.minimumReading}. To recover the starting amount, look for the accumulated change to reach 0 L.`
+        : `The water falls below its starting amount before minute ${item.after.time}. By that minute the change is already above 0 L. Look for the minimum where the flow switches direction and the return between readings on opposite sides of zero.`
+    });
+  }
+
   function mountChallenge(root, session, onComplete) {
-    if (session.view().model.flow === 'curved') return mountCurvedChallenge(root, session.curved, onComplete);
+    const { flow, graphView } = session.view().model;
+    if (graphView === 'accumulation') return mountAccumulationChallenge(root, session.accumulation, onComplete);
+    if (flow === 'curved') return mountCurvedChallenge(root, session.curved, onComplete);
     return calculus.mountChallenge(root, session, onComplete, {
       inputName: 'net-change',
       inputLabel: 'Net change (liters)',
@@ -337,5 +508,5 @@
     });
   }
 
-  window.ReservoirAccumulator = Object.freeze({ lessonId, storageKey, calculate, createSession, mountExperiment, mountChallenge });
+  window.ReservoirAccumulator = Object.freeze({ lessonId, storageKey, calculate, calculateAccumulation, createSession, mountExperiment, mountChallenge });
 })();
