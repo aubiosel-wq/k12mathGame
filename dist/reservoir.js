@@ -43,10 +43,11 @@
     return t * (t * t - 3) / 3;
   }
 
-  function measured(value, unit) {
+  function measured(value, unit, signed = false) {
     const decimal = format(value);
     const rounded = Math.abs(value - Number(decimal)) > 8 * Number.EPSILON * Math.max(1, Math.abs(value));
-    return `${rounded ? '≈ ' : ''}${decimal} ${unit}`;
+    const sign = signed && value > 0 ? '+' : '';
+    return `${rounded ? '≈ ' : ''}${sign}${decimal} ${unit}`;
   }
 
   function normalizeEndpoint(value, fallback) {
@@ -131,7 +132,11 @@
       flow, calculus.createSession({
         ...options, storageKey: key, modelSettings: () => ({}),
         question: (_index, position) => accumulationQuestion(flow, position),
-        previousQuestion: flow === 'curved' ? index => accumulationQuestion(flow, index, true) : undefined
+        previousQuestion: flow === 'curved' ? index => accumulationQuestion(flow, index, 4) : undefined,
+        transferBank: {
+          items: accumulationCases[flow].transfers.map((_, index) => accumulationQuestion(flow, index)),
+          previousQuestion: index => accumulationQuestion(flow, index, 5)
+        }
       })
     ]));
     let pendingModel = null;
@@ -250,7 +255,7 @@
     panel.querySelector('#rv-accumulation-values').innerHTML = `<dl>
       <div><dt>Change at minute ${b}</dt><dd data-rv-change>${values.at(-1).volume}</dd></div>
       <div><dt>Minimum at minute ${minimum.time}</dt><dd data-rv-minimum>${measured(minimum.change, 'L')}</dd></div>
-      <div><dt>Slope at minute ${b}</dt><dd>${measured(end.slope, 'L/min')}</dd></div>
+      <div><dt>Slope at minute ${b}</dt><dd data-rv-slope>${measured(end.slope, 'L/min', true)}</dd></div>
     </dl><p class="rv-accumulation-note" data-rv-return>${recoveryText(result)}</p>` +
       (a !== b && minimum.slope === 0
         ? `<p class="rv-accumulation-note">At minute ${minimum.time} the rate is 0 L/min. The accumulated change is momentarily flat at its minimum.</p>` : '') +
@@ -467,13 +472,30 @@
   const sampleChoice = 3;
   const accumulationCases = {
     inflow: { guided: [0.5, 1.5], transfers: [[1, 2], [0.25, 1.25], [0.75, 2.25], [0.5, 2], [1.5, 2.5], [0.25, 2.5]] },
-    signed: { guided: [0.5, 2.5], transfers: [[0.75, 2.25], [0.25, 2.75], [1, 2], [0, 3], [1.25, 1.75], [0.5, 2.75]] },
+    signed: { guided: [0.5, 2.5], transfers: [[0.75, 2.25], [0.25, 2.75], [1, 2], [0, 3], [1.25, 1.75], [0.5, 2.75], [0.25, 2.5]] },
     curved: { guided: [0, 2], transfers: [[0.5, 2], [0.75, 2], [0.25, 2], [0.5, 1.75], [0.75, 1.5], [0.25, 1.75]] }
   };
 
   function recoveryExplanations({ a, b, minimum, recovery, readings }, reading) {
     const least = `Least water at minute ${minimum.time}.`;
     const end = readings.at(-1);
+    if (!recovery && minimum.change < 0 && end.slope > 0) {
+      const terminalRate = measured(end.slope, 'L/min', true);
+      const rising = `At minute ${b}, the rate is ${terminalRate}, so the amount is rising. The accumulated change is still ${reading(end)}. A return requires 0 L of change.`;
+      return {
+        terminalRate,
+        choices: [
+          { value: zeroRateChoice, label: `${least} It returned at that minute because the flow rate was zero.` },
+          { value: recoveryChoice, label: `${least} It is rising at minute ${b}, and the accumulated change is still ${reading(end)}. There is no return in this interval.` },
+          { value: sampleChoice, label: `${least} It has returned by minute ${b} because the rate is positive at ${terminalRate}.` }
+        ],
+        solution: `The minimum is ${reading(minimum)} at minute ${minimum.time}. ${rising} There is no return in [${a}, ${b}].`,
+        mistakes: {
+          [zeroRateChoice]: `The slope is zero at minute ${minimum.time} and the change there is ${reading(minimum)}. Look for a change of 0 L to find a return.`,
+          [sampleChoice]: rising
+        }
+      };
+    }
     if (!recovery) {
       const rising = `The change starts at 0 L at minute ${a} and rises to ${reading(end)} at minute ${b}. Positive flow keeps the change above 0 L after the start.`;
       return {
@@ -515,13 +537,15 @@
     };
   }
 
-  function accumulationQuestion(flow, index, legacy = false) {
+  function accumulationQuestion(flow, index, previousVersion) {
     const guided = index < 0;
     const cases = accumulationCases[flow];
-    // The first three curved transfers and their scaled repeats were saved before rate-specific practice.
-    const transfers = legacy ? cases.transfers.slice(0, 3) : cases.transfers;
+    // Older positions used six cases, or three scalable curved cases before rate-specific practice.
+    const scaled = previousVersion === 4;
+    const transfers = scaled ? cases.transfers.slice(0, 3)
+      : previousVersion === 5 ? cases.transfers.slice(0, 6) : cases.transfers;
     const [a, b] = guided ? cases.guided : transfers[index % transfers.length];
-    const scale = legacy && !guided ? 1 + Math.floor(index / transfers.length) : 1;
+    const scale = scaled && !guided ? 1 + Math.floor(index / transfers.length) : 1;
     const model = calculateAccumulation({ a, b, flow });
     const reading = point => measured(scale * point.change, 'L');
     const points = [model.minimum];
@@ -537,6 +561,7 @@
     const offset = guided ? 0 : (index + 2) % choices.length;
     return {
       id: guided ? 'guided' : 'transfer-' + (index + 1), a, b, exact: recoveryChoice, ...explanations, readings,
+      taskKey: JSON.stringify(['minimum-and-first-return', flow, scale, a, b]),
       formula: scale === 1 ? rates[flow].formula : `r(t) = ${scale}(t² − 1)`,
       choices: [...choices.slice(offset), ...choices.slice(0, offset)]
     };
@@ -550,8 +575,9 @@
       choices: item => item.choices,
       prompt: item => {
         const note = item.readings.some(reading => reading.includes('≈')) ? ' ' + roundingNote : '';
+        const rateAtEnd = item.terminalRate ? `At minute ${item.b}, the rate is ${item.terminalRate}. ` : '';
         return `The meter uses ${item.formula} L/min on [${item.a}, ${item.b}] minutes. The starting amount is measured at minute ${item.a}. ` +
-          item.readings.join(' ') + ' ' +
+          item.readings.join(' ') + ' ' + rateAtEnd +
           `When does the reservoir have the least water, and when does it return to its starting amount?${note}`;
       },
       guide: () => 'Use the sign of the rate to find the minimum. Then look for a later reading of 0 L or two adjacent readings on opposite sides of 0 L.',

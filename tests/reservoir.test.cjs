@@ -427,6 +427,88 @@ test('a saved scaled curved draft stays on its original item and fresh items res
   assert.equal(evidence, 'independently-demonstrated');
   accumulation.curved.next(item.id);
   const fresh = createSession({ storage }).accumulation.curved.view();
-  assert.deepEqual([fresh.item.id, fresh.item.formula, fresh.item.a, fresh.item.b], ['transfer-5', 'r(t) = t² − 1', 0.75, 1.5]);
+  assert.deepEqual([fresh.item.id, fresh.item.formula, fresh.item.a, fresh.item.b], ['transfer-5', 'r(t) = t² − 1', 0.5, 1.75]);
   assert.deepEqual(snapshot(fresh.attempt), { firstAnswer: null, lastAnswer: null, hintUsed: false });
+});
+
+const signedAccumulationKey = 'mathlands-reservoir-accumulation-signed-v1';
+
+test('signed flow can rise with positive terminal rate while remaining below the starting amount', () => {
+  const unfinished = calculateAccumulation({ a: 0.25, b: 2.5, flow: 'signed' });
+  assert.deepEqual(snapshot(unfinished.minimum), { time: 1.5, change: -25 / 16, slope: 0 });
+  assert.deepEqual(snapshot(unfinished.readings.at(-1)), { time: 2.5, change: -9 / 16, slope: 2 });
+  assert.equal(unfinished.recovery, null);
+  const recovered = calculateAccumulation({ a: 0.25, b: 2.75, flow: 'signed' });
+  assert.deepEqual([recovered.recovery.after.time, recovered.recovery.after.change], [2.75, 0]);
+});
+
+test('all signed transfers are distinct before review and an exposed task cannot earn again', () => {
+  const storage = memoryStorage();
+  const signed = createSession({ storage }).accumulation.signed;
+  signed.submit('guided', 1);
+  signed.next('guided');
+  const seen = new Set();
+  const original = signed.view().item;
+  for (let n = 1; n <= 6; n++) {
+    const { item, review, nextReview } = signed.view();
+    assert.equal(item.id, 'transfer-' + n);
+    assert.equal(review, false);
+    assert.equal(nextReview, false);
+    assert.equal(seen.has(item.taskKey), false);
+    seen.add(item.taskKey);
+    signed.reveal(item.id);
+    signed.next(item.id);
+  }
+  const seventh = signed.view();
+  assert.equal(seventh.review, false);
+  assert.equal(seventh.nextReview, true);
+  assert.deepEqual([seventh.item.a, seventh.item.b, seventh.item.terminalRate], [0.25, 2.5, '+2 L/min']);
+  assert.equal(seen.has(seventh.item.taskKey), false);
+  assert.match(seventh.item.solution, /-1.5625 L.*\+2 L\/min.*-0.5625 L.*no return/);
+
+  // Exercise the seventh as an unaided transfer in a copy of the same history.
+  const alternate = memoryStorage();
+  alternate.setItem(signedAccumulationKey, storage.getItem(signedAccumulationKey));
+  const fresh = createSession({ storage: alternate }).accumulation.signed;
+  fresh.submit(seventh.item.id, seventh.item.exact);
+  assert.equal(fresh.view().evidence, 'independently-demonstrated');
+  assert.equal(fresh.view().completed, true);
+
+  signed.reveal(seventh.item.id);
+  signed.next(seventh.item.id);
+  const otherTab = createSession({ storage }).accumulation.signed;
+  const replay = otherTab.view();
+  assert.equal(replay.review, true);
+  assert.equal(replay.item.taskKey, original.taskKey);
+  assert.equal(replay.nextReview, true);
+  assert.equal(otherTab.submit(replay.item.id, replay.item.exact), 'saved');
+  assert.equal(signed.submit(replay.item.id, replay.item.exact), 'stale');
+  assert.equal(signed.view().evidence, null);
+  assert.equal(signed.view().completed, false);
+  const history = JSON.parse(storage.getItem(signedAccumulationKey)).bank.history;
+  assert.deepEqual(history[original.taskKey], { firstPosition: 0, firstAnswer: 1, hintUsed: true });
+});
+
+test('a v5 replay keeps an earned award and an open duplicate stays practice after upgrade', () => {
+  const correct = { firstAnswer: 1, lastAnswer: 1, hintUsed: false };
+  const hinted = { firstAnswer: null, lastAnswer: null, hintUsed: true };
+  for (const earned of [false, true]) {
+    const storage = memoryStorage();
+    const draft = earned ? correct : { ...hinted, hintUsed: false };
+    storage.setItem(signedAccumulationKey, JSON.stringify({
+      version: 1, model: {}, guided: correct, transfers: [...Array(6).fill(hinted), draft]
+    }));
+    const branch = createSession({ storage }).accumulation.signed;
+    const oldTask = branch.view();
+    assert.deepEqual([oldTask.item.id, oldTask.item.a, oldTask.item.b], ['transfer-7', 0.75, 2.25]);
+    assert.deepEqual(snapshot(oldTask.attempt), draft);
+    assert.equal(oldTask.review, true);
+    assert.equal(oldTask.evidence, earned ? 'independently-demonstrated' : null);
+    if (!earned) branch.submit(oldTask.item.id, 1);
+    assert.equal(branch.view().evidence, earned ? 'independently-demonstrated' : null);
+    branch.next(oldTask.item.id);
+    const reopened = createSession({ storage }).accumulation.signed.view();
+    assert.deepEqual([reopened.item.id, reopened.item.a, reopened.item.b, reopened.review], ['transfer-8', 0.25, 2.5, false]);
+    assert.equal(reopened.completed, earned);
+  }
 });

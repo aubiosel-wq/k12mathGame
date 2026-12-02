@@ -476,10 +476,25 @@
     });
   }
   function finishCalculusLesson(lesson) {
-    if (!player.complete[lesson.id] && markLessonComplete(lesson)) {
-      chrome();
-      notify('Lesson complete. You earned 50 XP.');
+    if (player.complete[lesson.id]) return;
+    function award() {
+      if (player.complete[lesson.id]) return;
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Use this tab's progress. */ }
+      const earnedAt = saved?.complete?.[lesson.id];
+      if (earnedAt) {
+        player.complete = { ...saved.complete, ...player.complete, [lesson.id]: earnedAt };
+        const session = lessonSession(lesson);
+        session.finished = true;
+        session.reward = saved.sessions?.[lesson.id]?.reward ?? 50;
+        chrome();
+      } else if (markLessonComplete(lesson)) {
+        chrome();
+        notify('Lesson complete. You earned 50 XP.');
+      }
     }
+    if (navigator.locks) navigator.locks.request(`${key}:lesson:${lesson.id}`, award);
+    else award();
   }
   let activeRealm = null, activeRelay = null, activeFraction = null, activeCalculus = null, unbindRelayPage = null, lessonAnnouncement;
   function render() {
