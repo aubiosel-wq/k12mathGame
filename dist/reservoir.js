@@ -4,13 +4,44 @@
   const calculus = window.CalculusLesson;
   const lessonId = 'g12-integral';
   const storageKey = 'mathlands-reservoir-v1';
+  const curvedStorageKey = 'mathlands-reservoir-curved-v1';
   const endpointLimit = 3;
   const partitionLimit = 64;
   const samplePositions = { left: 0, midpoint: 0.5, right: 1 };
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const format = value => String(Number(value.toFixed(6)));
-  const rate = (t, constant) => 2 * t + constant;
   const formula = constant => 'r(t) = 2t' + (constant ? ' − ' + Math.abs(constant) : '');
+  const roundingNote = '≈ marks values rounded to six decimal places.';
+  const rates = {
+    inflow: linearRate(0),
+    signed: linearRate(-3),
+    curved: {
+      formula: 'r(t) = t² − 1',
+      at: t => t * t - 1,
+      zero: 1,
+      integral: (a, b) => curvedPrimitive(b) - curvedPrimitive(a)
+    }
+  };
+
+  function linearRate(constant) {
+    return {
+      formula: formula(constant),
+      at: t => 2 * t + constant,
+      zero: -constant / 2,
+      // The antiderivative difference factors into interval width times average rate.
+      integral: (a, b) => a === b ? 0 : (b - a) * (a + b + constant)
+    };
+  }
+
+  function curvedPrimitive(t) {
+    return t * (t * t - 3) / 3;
+  }
+
+  function measured(value, unit) {
+    const decimal = format(value);
+    const rounded = Math.abs(value - Number(decimal)) > 8 * Number.EPSILON * Math.max(1, Math.abs(value));
+    return `${rounded ? '≈ ' : ''}${decimal} ${unit}`;
+  }
 
   function normalizeEndpoint(value, fallback) {
     return Number.isFinite(value) ? Math.max(0, Math.min(endpointLimit, Math.round(value * 4) / 4)) : fallback;
@@ -24,63 +55,76 @@
       b,
       n: Number.isInteger(n) && n >= 1 && n <= partitionLimit ? n : 4,
       method: Object.hasOwn(samplePositions, method) ? method : 'midpoint',
-      flow: flow === 'signed' ? flow : 'inflow'
+      flow: Object.hasOwn(rates, flow) ? flow : 'inflow'
     };
   }
 
-  // The antiderivative difference factors into interval width times average rate.
-  function volumes(a, b, constant) {
-    const split = Math.max(a, Math.min(b, -constant / 2));
-    const integral = (start, end) => end === start ? 0 : (end - start) * (start + end + constant);
-    return { inflow: integral(split, b), outflow: Math.abs(integral(a, split)), exact: integral(a, b) };
+  function volumes(a, b, { zero, integral }) {
+    const split = Math.max(a, Math.min(b, zero));
+    const inflow = integral(split, b);
+    const outflow = Math.abs(integral(a, split));
+    return { inflow, outflow, moved: inflow + outflow, exact: integral(a, b) };
   }
 
   function calculate(raw) {
     const settings = modelSettings(raw);
     const { a, b, n, method, flow } = settings;
-    const constant = flow === 'signed' ? -3 : 0;
+    const rate = rates[flow];
     const width = (b - a) / n;
     const position = samplePositions[method];
     const rectangles = a === b ? [] : Array.from({ length: n }, (_, i) => {
       const left = a + i * width;
       const right = i === n - 1 ? b : a + (i + 1) * width;
       const sample = (1 - position) * left + position * right;
-      const height = rate(sample, constant);
+      const height = rate.at(sample);
       return { left, right, sample, height, area: height * width };
     });
     const estimate = rectangles.reduce((sum, rectangle) => sum + rectangle.area, 0);
-    const totals = volumes(a, b, constant);
+    const totals = volumes(a, b, rate);
     return {
       ...settings, ...totals, width, rectangles, estimate, error: Math.abs(estimate - totals.exact),
-      constant, formula: formula(constant), startRate: rate(a, constant), endRate: rate(b, constant)
+      formula: rate.formula
     };
   }
 
   function previousQuestion(index) {
-    if (index < 0) return { id: 'guided', a: 0, b: 2, constant: -3, ...volumes(0, 2, -3) };
+    if (index < 0) return { id: 'guided', a: 0, b: 2, constant: -3, ...volumes(0, 2, rates.signed) };
     // Each new interval has a unique length. Alternate whether inflow or outflow wins.
     const a = index % 2;
     const b = a + index + 3;
     const constant = -(a + b) + (a ? 1 : -1);
-    return { id: 'transfer-' + (index + 1), a, b, constant, ...volumes(a, b, constant) };
+    return { id: 'transfer-' + (index + 1), a, b, constant, ...volumes(a, b, linearRate(constant)) };
   }
 
   function question(index, position) {
     const intervals = [[0.5, 1.5, -3], [1, 2, -3], [1, 3, 0]];
     const [a, b, constant] = intervals[index + 1] ?? [2 - index % 2, 3, -index - 1];
     const id = index < 0 ? 'guided' : 'transfer-' + (position + 1);
-    return { id, a, b, constant, ...volumes(a, b, constant) };
+    return { id, a, b, constant, ...volumes(a, b, linearRate(constant)) };
   }
 
   function createSession(options) {
-    return calculus.createSession({ ...options, storageKey, modelSettings, question, previousQuestion });
+    const linear = calculus.createSession({ ...options, storageKey, modelSettings, question, previousQuestion });
+    const curved = calculus.createSession({
+      ...options, storageKey: curvedStorageKey, modelSettings: () => ({}), question: curvedQuestion
+    });
+    return { ...linear, curved };
   }
 
   function graph(result) {
     const x = t => 49 + 293 * t / endpointLimit;
-    const y = height => 24 + (6 - height) * 146 / 9;
+    const y = height => 24 + (8 - height) * 146 / 11;
     const zero = y(0);
-    const grid = [-3, 0, 3, 6].map(value =>
+    const rate = rates[result.flow];
+    // A quadratic Bézier through the endpoints and midpoint also draws the linear rates.
+    function ratePath(start, end) {
+      const mid = (start + end) / 2;
+      const firstY = y(rate.at(start));
+      const lastY = y(rate.at(end));
+      const controlY = 2 * y(rate.at(mid)) - (firstY + lastY) / 2;
+      return `M ${x(start)} ${firstY} Q ${x(mid)} ${controlY} ${x(end)} ${lastY}`;
+    }
+    const grid = [-3, 0, 4, 8].map(value =>
       `<line x1="49" x2="342" y1="${y(value)}" y2="${y(value)}" class="${value === 0 ? 'rv-axis' : 'rv-gridline'}"/><text x="40" y="${y(value) + 4}" text-anchor="end">${value}</text>`).join('');
     const ticks = [0, 1, 2, 3].map(value => `<text x="${x(value)}" y="202" text-anchor="middle">${value}</text>`).join('');
     const rectangles = result.rectangles.map(rectangle => {
@@ -92,13 +136,14 @@
       `<line class="rv-endpoint" x1="${x(time)}" x2="${x(time)}" y1="24" y2="170"/><text x="${x(time)}" y="185" text-anchor="middle">${name}</text>`).join('');
     const partitionLabel = result.a === result.b
       ? 'has zero width and no rectangles.'
-      : `with ${result.n} ${result.method} partitions. Negative rectangle areas fall below zero.`;
+      : `with ${result.n} ${result.method} partitions. Negative rectangle areas fall below zero.` +
+        (rate.zero > result.a && rate.zero < result.b ? ` The flow changes from outflow to inflow at minute ${rate.zero}.` : '');
     const label = `${result.formula} in liters per minute. Interval ${result.a} to ${result.b} minutes ${partitionLabel}`;
     return `<svg class="calculus-graph" viewBox="0 0 362 223" role="img" aria-label="${escape(label)}">
       ${grid}${ticks}<text x="50" y="14">r(t) in L/min</text><text x="342" y="220" text-anchor="end">t in min</text>
       ${rectangles}<line class="rv-axis" x1="49" x2="49" y1="24" y2="170"/>
-      <line class="rv-rate-context" x1="49" x2="342" y1="${y(rate(0, result.constant))}" y2="${y(rate(endpointLimit, result.constant))}"/>
-      <line class="rv-rate" x1="${x(result.a)}" x2="${x(result.b)}" y1="${y(result.startRate)}" y2="${y(result.endRate)}"/>
+      <path class="rv-rate-context" d="${ratePath(0, endpointLimit)}"/>
+      <path class="rv-rate" d="${ratePath(result.a, result.b)}"/>
       ${endpoints}
     </svg>`;
   }
@@ -114,6 +159,7 @@
         <fieldset class="calculus-options"><legend>Flow rate</legend><div class="calculus-choices">
           <label><input data-rv-control="flow" type="radio" name="rv-flow" value="inflow">Inflow only (r(t) = 2t)</label>
           <label><input data-rv-control="flow" type="radio" name="rv-flow" value="signed">Signed flow (r(t) = 2t − 3)</label>
+          <label><input data-rv-control="flow" type="radio" name="rv-flow" value="curved">Curved signed flow (r(t) = t² − 1)</label>
         </div></fieldset>
         <label><span class="calculus-control-label">Endpoint a (minutes)<span class="calculus-control-value" aria-hidden="true" data-rv-value="a"></span></span>
           <input data-rv-control="a" type="range" min="0" max="${endpointLimit}" step="0.25" value="${initial.a}"></label>
@@ -129,7 +175,9 @@
       </div>
       <p class="rv-endpoint-feedback" role="status" aria-label="Endpoint feedback" aria-atomic="true">${endpointRule}</p>
       <figure class="calculus-figure"><div data-rv-graph></div>
-        <figcaption><span>Above zero adds water. Below zero subtracts water.</span><span data-rv-interval></span></figcaption>
+        <figcaption><span>Above zero adds water. Below zero subtracts water.</span><span data-rv-interval></span>
+          <span data-rv-primitive hidden>For the curved rate, use F(t) = t³/3 − t to find the exact net change F(b) − F(a).</span>
+        </figcaption>
       </figure>
       <div class="calculus-readout" role="status" aria-label="Volume results" aria-atomic="true"></div>
     </div>`;
@@ -138,6 +186,7 @@
     const readout = root.querySelector('.calculus-readout');
     const endpointFeedback = root.querySelector('.rv-endpoint-feedback');
     const interval = root.querySelector('[data-rv-interval]');
+    const antiderivative = root.querySelector('[data-rv-primitive]');
     const picture = root.querySelector('[data-rv-graph]');
 
     function draw() {
@@ -149,12 +198,18 @@
       }
       for (const value of values) value.textContent = format(result[value.dataset.rvValue]);
       picture.innerHTML = graph(result);
+      const rectangleWidth = measured(result.width, 'min');
       interval.textContent = `Interval [${format(result.a)}, ${format(result.b)}] min. ${result.a === result.b
-        ? 'The interval has zero width.' : `Each rectangle has width ${format(result.width)} min.`}`;
-      readout.innerHTML = '<dl>' + [
-        ['inflow', 'Inflow'], ['outflow', 'Outflow'], ['estimate', 'Estimated net change'],
+        ? 'The interval has zero width.' : `Rectangle width ${rectangleWidth}.`}`;
+      antiderivative.hidden = result.flow !== 'curved';
+      const quantities = [
+        ['inflow', 'Inflow'], ['outflow', 'Outflow'], ['moved', 'Total volume moved'], ['estimate', 'Estimated net change'],
         ['exact', 'Exact net change'], ['error', 'Absolute error']
-      ].map(([key, name]) => `<div><dt>${name}</dt><dd data-rv-result="${key}">${format(result[key])} L</dd></div>`).join('') + '</dl>';
+      ].map(([key, name]) => ({ key, name, reading: measured(result[key], 'L') }));
+      const rounded = rectangleWidth.startsWith('≈') || quantities.some(({ reading }) => reading.startsWith('≈'));
+      readout.innerHTML = '<dl>' + quantities.map(({ key, name, reading }) =>
+        `<div><dt>${name}</dt><dd data-rv-result="${key}">${reading}</dd></div>`).join('') + '</dl>' +
+        (rounded ? `<p class="rv-rounding">${roundingNote} Absolute error uses the unrounded values.</p>` : '');
     }
 
     root.addEventListener('input', async event => {
@@ -213,7 +268,64 @@
     return 'Evaluate the antiderivative at both endpoints. Subtract the starting value F(a) from the ending value F(b) to find F(b) − F(a).';
   }
 
+  const exactChangeChoice = 1;
+  const estimateChoice = 2;
+  const totalMovedChoice = 3;
+  const transferCases = [[0, 1.5, 'right'], [0.5, 2, 'left'], [0.25, 1.5, 'right']];
+
+  function curvedQuestion(index) {
+    const guided = index < 0;
+    const [a, b, method] = guided ? [0, 2, 'left'] : transferCases[index % transferCases.length];
+    const scale = guided ? 1 : 1 + Math.floor(index / transferCases.length);
+    const { inflow, outflow, moved, estimate, exact, n } = calculate({ a, b, flow: 'curved', method, n: guided ? 4 : 2 });
+    const actualChange = exact > 0 ? 'gained' : 'lost';
+    const sampledRate = method === 'left' ? 'lowest' : 'highest';
+    const methodExplanation = `${method === 'left' ? 'Left' : 'Right'} rectangles sample the ${sampledRate} rate on each subinterval.`;
+    const choices = [
+      { value: estimateChoice, label: `The reservoir ${estimate > 0 ? 'gained' : 'lost'} water. The ${method} estimate gives the actual change.` },
+      { value: exactChangeChoice, label: `The reservoir ${actualChange} water because ${exact > 0 ? 'inflow exceeds outflow' : 'outflow exceeds inflow'}. ${methodExplanation}` },
+      { value: totalMovedChoice, label: 'The reservoir gained water. Adding inflow and outflow gives the amount gained.' }
+    ];
+    const offset = guided ? 0 : (index + 2) % choices.length;
+    return {
+      id: guided ? 'guided' : 'transfer-' + (index + 1), a, b, n, method, actualChange, methodExplanation, exact: exactChangeChoice,
+      formula: scale === 1 ? rates.curved.formula : `r(t) = ${scale}(t² − 1)`,
+      estimate: measured(scale * estimate, 'L'),
+      inflow: measured(scale * inflow, 'L'),
+      outflow: measured(scale * outflow, 'L'),
+      net: measured(scale * exact, 'L'),
+      moved: measured(scale * moved, 'L'),
+      choices: [...choices.slice(offset), ...choices.slice(0, offset)]
+    };
+  }
+
+  function mountCurvedChallenge(root, session, onComplete) {
+    return calculus.mountChallenge(root, session, onComplete, {
+      inputName: 'reservoir-change-explanation',
+      inputLabel: 'Explanation of the reservoir change',
+      missing: 'Choose an explanation before checking.',
+      choices: item => item.choices,
+      prompt: item => {
+        const measurements = [item.estimate, item.inflow, item.outflow];
+        const note = measurements.some(reading => reading.startsWith('≈')) ? ' ' + roundingNote : '';
+        return `The meter uses ${item.formula} L/min on [${item.a}, ${item.b}]. With ${item.n} ${item.method} rectangles, the estimated net change is ${item.estimate}. ` +
+          `The meter records ${item.inflow} entering and ${item.outflow} leaving. Did the reservoir gain or lose water, and what explains the estimate?${note}`;
+      },
+      guide: () => 'Compare inflow minus outflow with the rectangle estimate. The rate rises over this interval. On each subinterval, where is the rate lowest?',
+      solution: item => {
+        const note = [item.net, item.moved].some(reading => reading.startsWith('≈')) ? ' ' + roundingNote : '';
+        return `The exact net change is ${item.net}, found by subtracting outflow from inflow, so the reservoir ${item.actualChange} water. ` +
+          `${item.methodExplanation} They ${item.method === 'left' ? 'underestimate' : 'overestimate'} the net change here and give ${item.estimate}. ` +
+          `Total volume moved is ${item.moved}, the sum of inflow and outflow.${note}`;
+      },
+      mistake: (item, answer) => answer === estimateChoice
+        ? `The ${item.method} estimate comes from sampled rates. ${item.methodExplanation} Compare inflow and outflow to decide what actually happened.`
+        : 'Adding inflow and outflow gives the total volume moved. Outflow lowers the water level, so subtract it from inflow to find the exact net change.'
+    });
+  }
+
   function mountChallenge(root, session, onComplete) {
+    if (session.view().model.flow === 'curved') return mountCurvedChallenge(root, session.curved, onComplete);
     return calculus.mountChallenge(root, session, onComplete, {
       inputName: 'net-change',
       inputLabel: 'Net change (liters)',

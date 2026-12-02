@@ -64,12 +64,44 @@ test('volumes start at the chosen lower endpoint for both rates', () => {
   }
 });
 
+test('curved signed flow uses the same rate for samples, signed volumes and convergence', () => {
+  for (const [method, sample, coarseEstimate, coarseError, fineEstimate, fineError] of [
+    ['left', 0, -1 / 4, 11 / 12, 619 / 1024, 191 / 3072],
+    ['midpoint', 0.25, 5 / 8, 1 / 24, 1365 / 2048, 1 / 6144],
+    ['right', 0.5, 7 / 4, 13 / 12, 747 / 1024, 193 / 3072]
+  ]) {
+    const coarse = calculate({ flow: 'curved', b: 2, n: 4, method });
+    const fine = calculate({ flow: 'curved', b: 2, n: 64, method });
+    assert.deepEqual([coarse.inflow, coarse.outflow, coarse.moved, coarse.exact], [4 / 3, 2 / 3, 2, 2 / 3]);
+    assert.deepEqual([fine.inflow, fine.outflow, fine.moved, fine.exact], [4 / 3, 2 / 3, 2, 2 / 3]);
+    assert.equal(coarse.rectangles.length, 4);
+    assert.equal(fine.rectangles.length, 64);
+    assert.deepEqual(snapshot(coarse.rectangles[0]), {
+      left: 0, right: 0.5, sample, height: sample ** 2 - 1, area: (sample ** 2 - 1) * 0.5
+    });
+    assert.equal(coarse.estimate, coarseEstimate);
+    assert.equal(fine.estimate, fineEstimate);
+    assert.ok(Math.abs(coarse.error - coarseError) < 1e-14);
+    assert.ok(Math.abs(fine.error - fineError) < 1e-14);
+    assert.ok(fine.error < coarse.error);
+  }
+});
+
+test('curved signed volumes handle intervals on either side of the zero crossing', () => {
+  for (const [a, b, volumes] of [
+    [1, 2, [4 / 3, 0, 4 / 3, 4 / 3]], [0, 1, [0, 2 / 3, 2 / 3, -2 / 3]]
+  ]) {
+    const { inflow, outflow, moved, exact } = calculate({ a, b, flow: 'curved' });
+    assert.deepEqual([inflow, outflow, moved, exact], volumes);
+  }
+});
+
 test('a zero-width interval has zero volumes, rectangle estimate, and error', () => {
-  for (const flow of ['inflow', 'signed']) {
+  for (const flow of ['inflow', 'signed', 'curved']) {
     for (const method of ['left', 'midpoint', 'right']) {
       for (const time of [0, 1.5, 3]) {
-        const { inflow, outflow, estimate, exact, error, width, rectangles } = calculate({ a: time, b: time, n: 64, flow, method });
-        assert.deepEqual([inflow, outflow, estimate, exact, error, width, rectangles.length], [0, 0, 0, 0, 0, 0, 0]);
+        const { inflow, outflow, moved, estimate, exact, error, width, rectangles } = calculate({ a: time, b: time, n: 64, flow, method });
+        assert.deepEqual([inflow, outflow, moved, estimate, exact, error, width, rectangles.length], [0, 0, 0, 0, 0, 0, 0, 0]);
       }
     }
   }
@@ -173,4 +205,53 @@ test('legacy attempts keep their original answers and evidence before a fresh in
   assert.deepEqual([fresh.item.a, fresh.item.b, fresh.item.exact], [1, 2, 0]);
   assert.deepEqual(snapshot(fresh.attempt), { firstAnswer: null, lastAnswer: null, hintUsed: false });
   assert.equal(fresh.evidence, 'independently-demonstrated');
+});
+
+test('curved answers survive reload independently of older linear evidence', () => {
+  const storage = memoryStorage();
+  const linear = createSession({ storage });
+  startTransfer(linear);
+  linear.submit('transfer-1', 0);
+  linear.setModel({ flow: 'curved', b: 2 });
+
+  let curved = linear.curved;
+  assert.equal(curved.view().evidence, null);
+  assert.equal(curved.submit('guided', ''), 'invalid');
+  assert.equal(curved.view().attempt.firstAnswer, null);
+  assert.equal(curved.view().item.estimate, '-0.25 L');
+  curved.submit('guided', curved.view().item.exact);
+  curved.next('guided');
+  const first = curved.view().item;
+  assert.deepEqual([first.a, first.b, first.method, first.estimate, first.net], [0, 1.5, 'right', '0.609375 L', '-0.375 L']);
+  curved.submit(first.id, first.choices.find(choice => choice.value !== first.exact).value);
+  const firstAnswer = curved.view().attempt.firstAnswer;
+
+  curved = createSession({ storage }).curved;
+  curved.submit(first.id, first.exact);
+  assert.deepEqual(snapshot(curved.view().attempt), { firstAnswer, lastAnswer: first.exact, hintUsed: false });
+  assert.equal(curved.view().evidence, 'practiced');
+  curved.next(first.id);
+  const second = curved.view().item;
+  assert.deepEqual([second.a, second.b, second.method, second.estimate, second.net], [0.5, 2, 'left', '-0.140625 L', '1.125 L']);
+  curved.reveal(second.id);
+
+  curved = createSession({ storage }).curved;
+  assert.equal(curved.view().attempt.hintUsed, true);
+  curved.submit(second.id, second.exact);
+  assert.equal(curved.view().evidence, 'practiced');
+  curved.next(second.id);
+  const fresh = curved.view();
+  assert.deepEqual([fresh.item.a, fresh.item.b], [0.25, 1.5]);
+  assert.deepEqual(snapshot(fresh.attempt), { firstAnswer: null, lastAnswer: null, hintUsed: false });
+  assert.equal(curved.submit(second.id, second.exact), 'stale');
+  curved.submit(fresh.item.id, fresh.item.exact);
+  assert.equal(curved.submit(fresh.item.id, fresh.item.exact), 'stale');
+
+  const reopened = createSession({ storage });
+  assert.equal(reopened.view().model.flow, 'curved');
+  assert.equal(reopened.view().evidence, 'independently-demonstrated');
+  assert.equal(reopened.curved.view().evidence, 'independently-demonstrated');
+  reopened.curved.next(fresh.item.id);
+  assert.equal(reopened.curved.view().item.formula, 'r(t) = 2(t² − 1)');
+  assert.equal(reopened.curved.view().item.net, '-0.75 L');
 });

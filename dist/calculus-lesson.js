@@ -130,7 +130,7 @@
   }
 
   function mountChallenge(root, session, onComplete, content) {
-    const { inputName, inputLabel, inputStep = '1', inputMode = 'text', missing, prompt, guide, solution, mistake } = content;
+    const { inputName, inputLabel, inputStep = '1', inputMode = 'text', choices, missing, prompt, guide, solution, mistake } = content;
     const controller = new AbortController();
     root.innerHTML = `<div class="calculus-activity">
       <h2 data-calculus-heading tabindex="-1"></h2>
@@ -144,6 +144,16 @@
     const actions = root.querySelector('[data-calculus-actions]');
     let displayedId;
 
+    function answerField(item, value) {
+      if (!choices) {
+        return `<label>${escape(inputLabel)}<input name="${escape(inputName)}" type="number" step="${escape(inputStep)}" inputmode="${escape(inputMode)}" value="${escape(value)}" required></label>`;
+      }
+      return `<fieldset class="calculus-options calculus-answer-options"><legend>${escape(inputLabel)}</legend>
+        <div class="calculus-choices">${choices(item).map(choice =>
+          `<label><input name="${escape(inputName)}" type="radio" value="${escape(choice.value)}"${String(choice.value) === String(value) ? ' checked' : ''} required>${escape(choice.label)}</label>`).join('')}</div>
+      </fieldset>`;
+    }
+
     function draw(focus, message, draft) {
       const { index, item, attempt: record, solved, completed, evidence } = session.view();
       displayedId = item.id;
@@ -156,7 +166,7 @@
       question.innerHTML = `<p>${escape(prompt(item))}</p>
         <p>${guided ? escape(guide(item)) : 'A correct first try without the answer hint records independent evidence.'}</p>
         ${solved ? '' : `<form class="calculus-answer" novalidate>
-          <label>${escape(inputLabel)}<input name="${escape(inputName)}" type="number" step="${escape(inputStep)}" inputmode="${escape(inputMode)}" value="${escape(draft ?? record.lastAnswer ?? '')}" required></label>
+          ${answerField(item, draft ?? record.lastAnswer ?? '')}
           <button class="btn" type="submit">Check answer</button>
           ${record.hintUsed ? '' : '<button class="btn-outline" type="button" data-calculus-action="hint">Show answer hint</button>'}
         </form>`}`;
@@ -179,7 +189,7 @@
       const action = event.target.closest('[data-calculus-action]')?.dataset.calculusAction;
       const id = displayedId;
       if (action === 'hint') {
-        const draft = question.querySelector('input')?.value;
+        const draft = question.querySelector('form')?.elements.namedItem(inputName).value;
         await session.update(() => session.reveal(id));
         if (root.isConnected) draw(feedback, undefined, draft);
       } else if (action === 'next') {

@@ -3,7 +3,8 @@
 .rv-rectangle { stroke-width:.7; }
 .rv-in { fill:#a9d5c3; stroke:#367569; }
 .rv-out { fill:#edbf9e; stroke:#a75936; }
-.rv-rate { stroke:#234e44; stroke-width:2.25; }
-.rv-rate-context { stroke:#5e796b; stroke-width:1.5; stroke-dasharray:4 4; }
+.rv-rate { fill:none; stroke:#234e44; stroke-width:2.25; }
+.rv-rate-context { fill:none; stroke:#5e796b; stroke-width:1.5; stroke-dasharray:4 4; }
 .rv-endpoint { stroke:#49585a; stroke-width:1; stroke-dasharray:3 4; }
 .rv-endpoint-feedback { margin:0 0 .65rem; font-size:.9rem; }
+.rv-rounding { margin:.55rem 0 0; font-size:.87rem; }
