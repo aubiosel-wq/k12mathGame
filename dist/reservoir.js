@@ -5,7 +5,11 @@
   const lessonId = 'g12-integral';
   const storageKey = 'mathlands-reservoir-v1';
   const curvedStorageKey = 'mathlands-reservoir-curved-v1';
-  const accumulationStorageKey = 'mathlands-reservoir-accumulation-v1';
+  const accumulationStorageKeys = {
+    inflow: 'mathlands-reservoir-accumulation-inflow-v1',
+    signed: 'mathlands-reservoir-accumulation-signed-v1',
+    curved: 'mathlands-reservoir-accumulation-v1'
+  };
   const endpointLimit = 3;
   const endpointStep = 0.25;
   const partitionLimit = 64;
@@ -123,9 +127,13 @@
     const curved = calculus.createSession({
       ...options, storageKey: curvedStorageKey, modelSettings: () => ({}), question: curvedQuestion
     });
-    const accumulation = calculus.createSession({
-      ...options, storageKey: accumulationStorageKey, modelSettings: () => ({}), question: accumulationQuestion
-    });
+    const accumulation = Object.fromEntries(Object.entries(accumulationStorageKeys).map(([flow, key]) => [
+      flow, calculus.createSession({
+        ...options, storageKey: key, modelSettings: () => ({}),
+        question: (_index, position) => accumulationQuestion(flow, position),
+        previousQuestion: flow === 'curved' ? index => accumulationQuestion(flow, index, true) : undefined
+      })
+    ]));
     let pendingModel = null;
 
     function experimentModel() {
@@ -229,7 +237,7 @@
     }
     if (a === b) return 'The start and end are the same instant.';
     if (minimum.time === a) return 'Accumulated change increases from the start. There is no later return in this interval.';
-    return `The reservoir stays below its starting amount through minute ${b}.`;
+    return `The reservoir stays below its starting amount through minute ${b}. There is no later return in this interval.`;
   }
 
   function drawAccumulation(panel, settings) {
@@ -457,28 +465,79 @@
   const recoveryChoice = 1;
   const zeroRateChoice = 2;
   const sampleChoice = 3;
-  const transferStarts = [0.5, 0.75, 0.25];
+  const accumulationCases = {
+    inflow: { guided: [0.5, 1.5], transfers: [[1, 2], [0.25, 1.25], [0.75, 2.25], [0.5, 2], [1.5, 2.5], [0.25, 2.5]] },
+    signed: { guided: [0.5, 2.5], transfers: [[0.75, 2.25], [0.25, 2.75], [1, 2], [0, 3], [1.25, 1.75], [0.5, 2.75]] },
+    curved: { guided: [0, 2], transfers: [[0.5, 2], [0.75, 2], [0.25, 2], [0.5, 1.75], [0.75, 1.5], [0.25, 1.75]] }
+  };
 
-  function accumulationQuestion(index) {
-    const guided = index < 0;
-    const a = guided ? 0 : transferStarts[index % transferStarts.length];
-    const scale = guided ? 1 : 1 + Math.floor(index / transferStarts.length);
-    const { minimum, recovery: { before, after } } = calculateAccumulation({ a, b: 2, flow: 'curved' });
-    const reading = point => measured(scale * point.change, 'L');
-    const readings = (minimum.time === before.time ? [before, after] : [minimum, before, after]).map(point =>
-      `At minute ${point.time}, the change is ${reading(point)}.`);
+  function recoveryExplanations({ a, b, minimum, recovery, readings }, reading) {
+    const least = `Least water at minute ${minimum.time}.`;
+    const end = readings.at(-1);
+    if (!recovery) {
+      const rising = `The change starts at 0 L at minute ${a} and rises to ${reading(end)} at minute ${b}. Positive flow keeps the change above 0 L after the start.`;
+      return {
+        choices: [
+          { value: zeroRateChoice, label: `${least} It returns at minute ${b} because the change began at 0 L.` },
+          { value: recoveryChoice, label: `${least} There is no later return because positive flow keeps adding water.` },
+          { value: sampleChoice, label: `Least water at minute ${b}. It returns between the first and last readings because the change rises.` }
+        ],
+        solution: `${rising} The minimum is at the start, and there is no later return in [${a}, ${b}].`,
+        mistakes: { [zeroRateChoice]: rising, [sampleChoice]: rising }
+      };
+    }
+
+    const { before, after } = recovery;
     const bracket = `between minutes ${before.time} and ${after.time}`;
-    const choices = [
-      { value: zeroRateChoice, label: `Least water at minute ${minimum.time}. It returns to the starting amount at the same time because the flow rate is zero.` },
-      { value: recoveryChoice, label: `Least water at minute ${minimum.time}. It returns to the starting amount ${bracket} because the accumulated change crosses zero there.` },
-      { value: sampleChoice, label: `Least water at minute ${a}, when the change is 0 L. It returns to the starting amount at minute ${after.time}, the first positive reading.` }
-    ];
+    const exactReturn = after.change === 0;
+    const location = exactReturn ? `exactly at minute ${after.time}` : bracket;
+    const reason = exactReturn ? 'because the accumulated change is 0 L at that reading' : 'because the accumulated change crosses zero there';
+    const sampleMistake = exactReturn
+      ? `${least} It returns before minute ${after.time}, between the last two readings, because the change rises.`
+      : `Least water at minute ${a}, when the change is 0 L. It returns to the starting amount at minute ${after.time}, the first positive reading.`;
+    const zeroRateCorrection = `At minute ${minimum.time}, the flow rate is zero and the accumulated change is ${reading(minimum)}. To recover the starting amount, look for the accumulated change to reach 0 L.`;
+    const sampleCorrection = exactReturn
+      ? `The earlier reading at minute ${before.time} is below 0 L. The reading at minute ${after.time} is exactly 0 L, so the return occurs at that sample time.`
+      : `At minute ${after.time}, the change is already above 0 L. The previous reading is below 0 L. The continuous curve reaches zero between those readings.`;
+    const conclusion = exactReturn
+      ? `The reservoir returns to its starting amount ${location}, when the reading equals 0 L.`
+      : `It crosses 0 L ${bracket}, when the reservoir recovers its starting amount.`;
+    return {
+      bracket,
+      choices: [
+        { value: zeroRateChoice, label: `${least} It returns to the starting amount at the same time because the flow rate is zero.` },
+        { value: recoveryChoice, label: `${least} It returns ${location} ${reason}.` },
+        { value: sampleChoice, label: sampleMistake }
+      ],
+      solution: `The rate changes from negative to positive at minute ${minimum.time}, giving a flat minimum of ${reading(minimum)}. ` +
+        `The accumulated change rises from ${reading(before)} at minute ${before.time} to ${reading(after)} at minute ${after.time}. ${conclusion}`,
+      mistakes: { [zeroRateChoice]: zeroRateCorrection, [sampleChoice]: sampleCorrection }
+    };
+  }
+
+  function accumulationQuestion(flow, index, legacy = false) {
+    const guided = index < 0;
+    const cases = accumulationCases[flow];
+    // The first three curved transfers and their scaled repeats were saved before rate-specific practice.
+    const transfers = legacy ? cases.transfers.slice(0, 3) : cases.transfers;
+    const [a, b] = guided ? cases.guided : transfers[index % transfers.length];
+    const scale = legacy && !guided ? 1 + Math.floor(index / transfers.length) : 1;
+    const model = calculateAccumulation({ a, b, flow });
+    const reading = point => measured(scale * point.change, 'L');
+    const points = [model.minimum];
+    if (model.recovery) {
+      const { before, after } = model.recovery;
+      if (before.time !== model.minimum.time) points.push(before);
+      points.push(after);
+    } else {
+      points.push(model.readings.at(-1));
+    }
+    const readings = points.map(point => `At minute ${point.time}, the change is ${reading(point)}.`);
+    const { choices, ...explanations } = recoveryExplanations(model, reading);
     const offset = guided ? 0 : (index + 2) % choices.length;
     return {
-      id: guided ? 'guided' : 'transfer-' + (index + 1), a, exact: recoveryChoice,
-      formula: scale === 1 ? rates.curved.formula : `r(t) = ${scale}(t² − 1)`,
-      minimumTime: minimum.time, minimumReading: reading(minimum), bracket, readings,
-      before: { time: before.time, reading: reading(before) }, after: { time: after.time, reading: reading(after) },
+      id: guided ? 'guided' : 'transfer-' + (index + 1), a, b, exact: recoveryChoice, ...explanations, readings,
+      formula: scale === 1 ? rates[flow].formula : `r(t) = ${scale}(t² − 1)`,
       choices: [...choices.slice(offset), ...choices.slice(0, offset)]
     };
   }
@@ -491,23 +550,19 @@
       choices: item => item.choices,
       prompt: item => {
         const note = item.readings.some(reading => reading.includes('≈')) ? ' ' + roundingNote : '';
-        return `The meter uses ${item.formula} L/min. The starting amount is measured at minute ${item.a}. ` +
+        return `The meter uses ${item.formula} L/min on [${item.a}, ${item.b}] minutes. The starting amount is measured at minute ${item.a}. ` +
           item.readings.join(' ') + ' ' +
           `When does the reservoir have the least water, and when does it return to its starting amount?${note}`;
       },
-      guide: () => 'Use the rate to find where the accumulated change stops falling and starts rising. Compare two adjacent changes to locate the return to 0 L.',
-      solution: item => `The rate changes from negative to positive at minute ${item.minimumTime}, giving a flat minimum of ${item.minimumReading}. ` +
-        `The accumulated change rises from ${item.before.reading} at minute ${item.before.time} to ${item.after.reading} at minute ${item.after.time}. ` +
-        `It crosses 0 L ${item.bracket}, when the reservoir recovers its starting amount.`,
-      mistake: (item, answer) => answer === zeroRateChoice
-        ? `At minute ${item.minimumTime}, the flow rate is zero and the accumulated change is ${item.minimumReading}. To recover the starting amount, look for the accumulated change to reach 0 L.`
-        : `The water falls below its starting amount before minute ${item.after.time}. By that minute the change is already above 0 L. Look for the minimum where the flow switches direction and the return between readings on opposite sides of zero.`
+      guide: () => 'Use the sign of the rate to find the minimum. Then look for a later reading of 0 L or two adjacent readings on opposite sides of 0 L.',
+      solution: item => item.solution,
+      mistake: (item, answer) => item.mistakes[answer] ?? 'Compare the accumulated changes with 0 L.'
     });
   }
 
   function mountChallenge(root, session, onComplete) {
     const { flow, graphView } = session.experimentModel();
-    if (graphView === 'accumulation') return mountAccumulationChallenge(root, session.accumulation, onComplete);
+    if (graphView === 'accumulation') return mountAccumulationChallenge(root, session.accumulation[flow], onComplete);
     if (flow === 'curved') return mountCurvedChallenge(root, session.curved, onComplete);
     return calculus.mountChallenge(root, session, onComplete, {
       inputName: 'net-change',

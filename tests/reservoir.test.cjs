@@ -148,6 +148,28 @@ test('both linear presets use the same accumulation baseline and report a return
   assert.equal(inflow.readings.at(-1).change, 8);
 });
 
+test('the three rate presets distinguish an exact return, a bracket, and no return', () => {
+  const exact = calculateAccumulation({ a: 0.5, b: 2.5, flow: 'signed' });
+  assert.deepEqual(snapshot(exact.minimum), { time: 1.5, change: -1, slope: 0 });
+  assert.deepEqual([exact.recovery.before.time, exact.recovery.before.change], [2.25, -0.4375]);
+  assert.deepEqual([exact.recovery.after.time, exact.recovery.after.change], [2.5, 0]);
+
+  const stopped = calculateAccumulation({ a: 0.5, b: 2.25, flow: 'signed' });
+  assert.equal(stopped.readings.at(-1).change, -0.4375);
+  assert.equal(stopped.recovery, null);
+
+  const rising = calculateAccumulation({ a: 0.5, b: 1.5, flow: 'inflow' });
+  assert.deepEqual(snapshot(rising.minimum), { time: 0.5, change: 0, slope: 1 });
+  assert.equal(rising.readings.at(-1).change, 2);
+  assert.equal(rising.recovery, null);
+
+  const bracket = calculateAccumulation({ a: 0.25, b: 1.75, flow: 'curved' });
+  assert.deepEqual(snapshot(bracket.minimum), { time: 1, change: -27 / 64, slope: 0 });
+  assert.deepEqual([bracket.recovery.before.time, bracket.recovery.after.time], [1.5, 1.75]);
+  assert.ok(Math.abs(bracket.recovery.before.change - -25 / 192) < 1e-14);
+  assert.equal(bracket.recovery.after.change, 9 / 32);
+});
+
 test('a zero-width interval has zero volumes, rectangle estimate, and error', () => {
   for (const flow of ['inflow', 'signed', 'curved']) {
     for (const method of ['left', 'midpoint', 'right']) {
@@ -335,27 +357,76 @@ test('accumulation transfers persist independently and give a distinct start aft
   const storage = memoryStorage();
   const first = createSession({ storage });
   first.setModel({ flow: 'curved', graphView: 'accumulation', a: 0.5, b: 2 });
-  const guided = first.accumulation.view().item;
-  first.accumulation.submit(guided.id, guided.exact);
-  first.accumulation.next(guided.id);
-  const transfer = first.accumulation.view().item;
+  const initial = first.accumulation.curved;
+  const guided = initial.view().item;
+  initial.submit(guided.id, guided.exact);
+  initial.next(guided.id);
+  const transfer = initial.view().item;
   assert.equal(transfer.a, 0.5);
   assert.equal(transfer.bracket, 'between minutes 1.25 and 1.5');
-  first.accumulation.submit(transfer.id, 2);
-  first.accumulation.reveal(transfer.id);
+  initial.submit(transfer.id, 2);
+  initial.reveal(transfer.id);
   const reopened = createSession({ storage });
   assert.equal(reopened.view().model.graphView, 'accumulation');
   assert.equal(reopened.view().model.a, 0.5);
   assert.equal(reopened.curved.view().evidence, null);
-  assert.deepEqual(snapshot(reopened.accumulation.view().attempt), { firstAnswer: 2, lastAnswer: 2, hintUsed: true });
-  reopened.accumulation.submit(transfer.id, transfer.exact);
-  assert.equal(reopened.accumulation.view().evidence, 'practiced');
-  reopened.accumulation.next(transfer.id);
-  const fresh = reopened.accumulation.view().item;
+  const continued = reopened.accumulation.curved;
+  assert.deepEqual(snapshot(continued.view().attempt), { firstAnswer: 2, lastAnswer: 2, hintUsed: true });
+  continued.submit(transfer.id, transfer.exact);
+  assert.equal(continued.view().evidence, 'practiced');
+  continued.next(transfer.id);
+  const fresh = continued.view().item;
   assert.equal(fresh.a, 0.75);
   assert.equal(fresh.bracket, 'between minutes 1 and 1.25');
-  assert.equal(reopened.accumulation.submit(transfer.id, transfer.exact), 'stale');
-  reopened.accumulation.submit(fresh.id, fresh.exact);
-  assert.equal(reopened.accumulation.submit(fresh.id, fresh.exact), 'stale');
-  assert.equal(createSession({ storage }).accumulation.view().evidence, 'independently-demonstrated');
+  assert.equal(continued.submit(transfer.id, transfer.exact), 'stale');
+  continued.submit(fresh.id, fresh.exact);
+  assert.equal(continued.submit(fresh.id, fresh.exact), 'stale');
+  assert.equal(createSession({ storage }).accumulation.curved.view().evidence, 'independently-demonstrated');
+});
+
+test('assigned rate and separate evidence stay with the signed and inflow accumulation tasks', () => {
+  const storage = memoryStorage();
+  const { accumulation } = createSession({ storage });
+  for (const [flow, rate, guideRange, transferRange, feedback] of [
+    ['signed', 'r(t) = 2t − 3', [0.5, 2.5], [0.75, 2.25], 'exactly at minute 2.25'],
+    ['inflow', 'r(t) = 2t', [0.5, 1.5], [1, 2], 'no later return']
+  ]) {
+    const branch = accumulation[flow];
+    const guided = branch.view().item;
+    assert.equal(guided.formula, rate);
+    assert.deepEqual([guided.a, guided.b], guideRange);
+    assert.equal(branch.view().evidence, null);
+    branch.submit(guided.id, guided.exact);
+    branch.next(guided.id);
+    const transfer = branch.view().item;
+    assert.equal(transfer.formula, rate);
+    assert.deepEqual([transfer.a, transfer.b], transferRange);
+    assert.ok(transfer.solution.includes(feedback));
+    assert.equal(branch.submit(transfer.id, transfer.exact), 'saved');
+    assert.equal(branch.submit(transfer.id, transfer.exact), 'stale');
+  }
+  const reopened = createSession({ storage }).accumulation;
+  assert.equal(reopened.signed.view().evidence, 'independently-demonstrated');
+  assert.equal(reopened.inflow.view().evidence, 'independently-demonstrated');
+  assert.equal(reopened.curved.view().evidence, null);
+});
+
+test('a saved scaled curved draft stays on its original item and fresh items resume the selected rate', () => {
+  const storage = memoryStorage();
+  const correct = { firstAnswer: 1, lastAnswer: 1, hintUsed: false };
+  const savedDraft = { firstAnswer: 2, lastAnswer: 2, hintUsed: true };
+  const originalStorageKey = 'mathlands-reservoir-accumulation-v1';
+  storage.setItem(originalStorageKey, JSON.stringify({
+    version: 1, model: {}, guided: correct, transfers: [correct, correct, correct, savedDraft]
+  }));
+  const { accumulation } = createSession({ storage });
+  assert.equal(accumulation.signed.view().item.id, 'guided');
+  const { item, attempt, evidence } = accumulation.curved.view();
+  assert.deepEqual([item.id, item.formula, item.a, item.b], ['transfer-4', 'r(t) = 2(t² − 1)', 0.5, 2]);
+  assert.deepEqual(snapshot(attempt), savedDraft);
+  assert.equal(evidence, 'independently-demonstrated');
+  accumulation.curved.next(item.id);
+  const fresh = createSession({ storage }).accumulation.curved.view();
+  assert.deepEqual([fresh.item.id, fresh.item.formula, fresh.item.a, fresh.item.b], ['transfer-5', 'r(t) = t² − 1', 0.75, 1.5]);
+  assert.deepEqual(snapshot(fresh.attempt), { firstAnswer: null, lastAnswer: null, hintUsed: false });
 });
