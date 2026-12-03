@@ -2027,11 +2027,17 @@ dialog h2 {
     padding:11px;
     gap:8px;
   }
+  .quest-row>div:nth-child(2) {
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
   .quest-row strong {
     font-size:1rem;
   }
   .quest-state {
-    display:none;
+    flex:none;
+    padding:4px 6px;
+    white-space:nowrap;
   }
   .row-emblem {
     width:30px;

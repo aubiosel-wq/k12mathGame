@@ -244,9 +244,12 @@
     const grid = $('.badge-grid');
     const previousBadges = grid && badgeCards();
     const { complete, trailWins, days } = playerState(stored);
+    const previousCompletions = player.complete;
     // Update shared totals without replacing the active lesson's local state or DOM.
     Object.assign(player, { complete, trailWins, days });
     refreshProgress();
+    if ($('#results') && lessons.some(lesson => !!complete[lesson.id] !== !!previousCompletions[lesson.id]))
+      renderList();
     if (grid) {
       const cards = badgeCards();
       if (cards !== previousBadges) grid.innerHTML = cards;
@@ -285,16 +288,54 @@
     const record = realm?.note && player.trailWins[realm.key + ':' + l.id] ? '<span class="dotsep">·</span>' + esc(realm.note) : '';
     return '<button class="quest-row" data-lesson="' + esc(l.id) + '"><span class="row-emblem">' + icon(player.complete[l.id] ? 'check' : getRealm(l).icon, 19) + '</span><div><strong>' + esc(l.title) + '</strong><span class="quest-objective">' + esc(l.concept) + '</span><small>' + esc(getRealm(l).name) + '<span class="dotsep">·</span>' + gradeName(l.grade) + record + '</small></div><span class="quest-state">' + (player.complete[l.id] ? 'Completed' : player.sessions[l.id] ? 'In progress' : '50 XP') + '</span>' + icon('right', 14) + '</button>';
   }
+  function reconcileQuestRows(container, nextRows) {
+    const wanted = new Set(nextRows.map(row => row.dataset.lesson));
+    for (const row of Array.from(container.children)) {
+      if (!wanted.has(row.dataset.lesson)) row.remove();
+    }
+    // Results follow catalog order. Insert new rows around the ones already mounted.
+    let current = container.firstElementChild;
+    for (const row of nextRows) {
+      if (current && current.dataset.lesson === row.dataset.lesson) {
+        if (!current.isEqualNode(row)) current.replaceChildren(...row.childNodes);
+        current = current.nextElementSibling;
+      } else {
+        container.insertBefore(row, current);
+      }
+    }
+  }
   function renderList() {
     const target = $('#results');
     if (!target)
       return;
+    const realmList = state.page === 'realm';
     const query = state.search.toLocaleLowerCase().trim();
-    const list = (state.page === 'realm' ? inRealm(Number(state.id)) : lessons).filter(l => gradeFilter(l) && (state.page === 'realm' || state.realmFilter === 'all' || l.realm === Number(state.realmFilter)) && (state.status === 'all' || (state.status === 'completed' ? player.complete[l.id] : !!player.sessions[l.id] && !player.complete[l.id])) && (!query || [l.title, l.concept, getRealm(l).name, l.id, gradeName(l.grade), ...(l.standards || [l.standard || ''])].join(' ').toLocaleLowerCase().includes(query)));
-    target.innerHTML = '<p class="journal-count" role="status">' + list.length + ' quest' + (list.length === 1 ? '' : 's') + '</p><div class="quest-list">' + (list.length ? list.slice(0, state.limit).map(questRow).join('') : '<div class="empty">No quests match these filters. <button class="text-button" data-act="clear-filters">Show all quests</button></div>') + '</div>' + (list.length > state.limit ? '<button class="btn-outline load-more" data-act="more">Show more quests</button>' : '');
+    const list = (realmList ? inRealm(Number(state.id)) : lessons).filter(lesson =>
+      gradeFilter(lesson) &&
+      (realmList || state.realmFilter === 'all' || lesson.realm === Number(state.realmFilter)) &&
+      (state.status === 'all' || (state.status === 'completed' ? player.complete[lesson.id] : !!player.sessions[lesson.id] && !player.complete[lesson.id])) &&
+      (!query || [lesson.title, lesson.concept, getRealm(lesson).name, lesson.id, gradeName(lesson.grade), ...(lesson.standards || [lesson.standard || ''])].join(' ').toLocaleLowerCase().includes(query))
+    );
+    const status = $('.journal-count', target);
+    const count = list.length + ' quest' + (list.length === 1 ? '' : 's');
+    const focused = document.activeElement;
+    const hadFocus = target.contains(focused);
+    const scroll = [window.scrollX, window.scrollY];
+    const template = document.createElement('template');
+    template.innerHTML = list.length
+      ? list.slice(0, state.limit).map(questRow).join('')
+      : '<div class="empty">No quests match these filters. <button class="text-button" data-act="clear-filters">Show all quests</button></div>';
+    reconcileQuestRows($('.quest-list', target), Array.from(template.content.children));
+    if (status.textContent !== count) status.textContent = count;
+    const more = $('.load-more', target);
+    if (list.length <= state.limit) more?.remove();
+    else if (!more) target.insertAdjacentHTML('beforeend', '<button class="btn-outline load-more" data-act="more">Show more quests</button>');
+    if (hadFocus && !focused.isConnected) status.focus({ preventScroll: true });
+    if (window.scrollX !== scroll[0] || window.scrollY !== scroll[1]) window.scrollTo(...scroll);
   }
   function filters(isRealm) {
-    return '<div class="filter-bar"><label class="searchbox">' + icon('search', 16) + '<input aria-label="Search quests" data-filter="search" type="search" placeholder="Search quests…" value="' + esc(state.search) + '"></label>' + (!isRealm ? '<label class="select-shell"><select data-filter="realm" aria-label="Filter by realm"><option value="all">All realms</option>' + realms.map((r, i) => '<option value="' + (i + 1) + '" ' + (String(i + 1) === state.realmFilter ? 'selected' : '') + '>' + r.name + '</option>').join('') + '</select>' + icon('down', 13) + '</label>' : '') + selectGrade() + '</div><div class="tabs" aria-label="Quest status">' + [['all', 'All quests'], ['active', 'In progress'], ['completed', 'Completed']].map(([s, t]) => '<button data-status="' + s + '" aria-pressed="' + (state.status === s) + '" class="' + (state.status === s ? 'active' : '') + '">' + t + '</button>').join('') + '</div><div id="results"></div>';
+    return '<div class="filter-bar"><label class="searchbox">' + icon('search', 16) + '<input aria-label="Search quests" data-filter="search" type="search" placeholder="Search quests…" value="' + esc(state.search) + '"></label>' + (!isRealm ? '<label class="select-shell"><select data-filter="realm" aria-label="Filter by realm"><option value="all">All realms</option>' + realms.map((r, i) => '<option value="' + (i + 1) + '" ' + (String(i + 1) === state.realmFilter ? 'selected' : '') + '>' + r.name + '</option>').join('') + '</select>' + icon('down', 13) + '</label>' : '') + selectGrade() + '</div><div class="tabs" aria-label="Quest status">' + [['all', 'All quests'], ['active', 'In progress'], ['completed', 'Completed']].map(([s, t]) => '<button data-status="' + s + '" aria-pressed="' + (state.status === s) + '" class="' + (state.status === s ? 'active' : '') + '">' + t + '</button>').join('') + '</div>' +
+      '<div id="results"><p class="journal-count" role="status" tabindex="-1"></p><div class="quest-list"></div></div>';
   }
   function journalPage() {
     return heading('Expedition log', 'Quest Journal', 'Find a quest by concept, grade, or realm.') + window.RelayAtlas.card(relay.view()) + filters(false);
