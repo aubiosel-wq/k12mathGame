@@ -184,12 +184,13 @@
   function gradeFilter(l) {
     return player.grade === 'all' || String(l.grade) === player.grade;
   }
-  function nextQuest(list = lessons) {
-    const chosen = list.filter(gradeFilter);
-    const last = byId.get(player.last);
-    if (last && chosen.includes(last) && !player.complete[last.id])
+  function nextQuest(progress = player) {
+    const chosen = lessons.filter(gradeFilter);
+    const { last: lastId, complete } = progress;
+    const last = byId.get(lastId);
+    if (last && chosen.includes(last) && !complete[last.id])
       return last;
-    return chosen.find(l => !player.complete[l.id] && l.prereqs.every(p => player.complete[p])) || chosen.find(l => !player.complete[l.id]) || chosen[0];
+    return chosen.find(l => !complete[l.id] && l.prereqs.every(p => complete[p])) || chosen.find(l => !complete[l.id]) || chosen[0];
   }
   function inRealm(n) {
     return lessons.filter(l => l.realm === n);
@@ -243,13 +244,16 @@
     if (!stored) return;
     const grid = $('.badge-grid');
     const previousBadges = grid && badgeCards();
-    const { complete, trailWins, days } = playerState(stored);
+    const progress = playerState(stored);
+    const { complete, trailWins, days } = progress;
     const previousCompletions = player.complete;
     // Update shared totals without replacing the active lesson's local state or DOM.
     Object.assign(player, { complete, trailWins, days });
     refreshProgress();
-    if ($('#results') && lessons.some(lesson => !!complete[lesson.id] !== !!previousCompletions[lesson.id]))
-      renderList();
+    if ((state.page === 'map' || $('#results')) && lessons.some(lesson => !!complete[lesson.id] !== !!previousCompletions[lesson.id])) {
+      if (state.page === 'map') refreshMapRecommendation(progress);
+      else renderList();
+    }
     if (grid) {
       const cards = badgeCards();
       if (cards !== previousBadges) grid.innerHTML = cards;
@@ -265,15 +269,55 @@
       '<div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + '<span data-progress="streak">' + progress.streak + '</span></span><span class="head-stat xp" role="group" aria-label="Experience earned" title="Experience earned">' + icon('gem', 17) + '<span data-progress="xp">' + progress.xp + '</span></span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
     document.title = 'Mathlands · ' + name;
   }
-  function mapView() {
-    const next = nextQuest(), region = next ? next.realm : 1;
-    return '<section class="map-frame" aria-label="Interactive world map of the six realms"><div class="map-image"><img class="map-art" src="assets/world-map.webp" alt="A hand-painted atlas of six islands with mountains, a windmill village, canyon ruins, and a violet castle."><svg class="routes" aria-hidden="true" viewBox="0 0 1000 400" preserveAspectRatio="none"><g fill="none" stroke-linecap="round"><path id="trail" d="M150 277 C230 267 212 208 313 200 S396 179 500 117 M500 117 C568 137 559 227 490 294 M490 294 C413 280 400 219 311 202 S190 178 170 111 M490 294 C599 318 708 257 850 290 M850 290 C899 228 860 178 840 114"/><use href="#trail" stroke="#3d4c38" stroke-width="4" opacity=".66" stroke-dasharray="3 7"/><use href="#trail" stroke="#f6df9b" stroke-width="2.5" stroke-dasharray="3 7"/></g></svg>' + realms.map((r, i) => '<button class="map-point ' + (i + 1 === region ? 'current' : '') + '" style="left:' + r.x + '%;top:' + r.y + '%" data-realm="' + (i + 1) + '" aria-label="Explore realm ' + (i + 1) + ', ' + r.name + '"><span class="marker">' + (i + 1) + '</span><span class="placename">' + r.name + '</span></button>').join('') + '</div><div class="map-stamp">' + icon('map', 14) + 'Overworld</div><button class="map-expand" data-act="expand" aria-label="Expand world map" title="Expand map">' + icon('expand', 15) + '</button><div class="map-rose">N' + rose() + '</div><div class="map-tools"><button data-act="zoom-out" aria-label="Zoom out" title="Zoom out">' + icon('minus', 15) + '</button><button data-act="zoom-in" aria-label="Zoom in" title="Zoom in">' + icon('plus', 15) + '</button></div></section>';
+  function mapView(region) {
+    const points = realms.map((realm, i) => {
+      const number = i + 1;
+      const active = number === region;
+      return '<button class="map-point' + (active ? ' current' : '') + '"' + (active ? ' aria-current="true"' : '') +
+        ' style="left:' + realm.x + '%;top:' + realm.y + '%" data-realm="' + number + '" aria-label="Explore realm ' + number + ', ' + realm.name +
+        '"><span class="marker">' + number + '</span><span class="placename">' + realm.name + '</span></button>';
+    }).join('');
+    return '<section class="map-frame" aria-label="Interactive world map of the six realms"><div class="map-image"><img class="map-art" src="assets/world-map.webp" alt="A hand-painted atlas of six islands with mountains, a windmill village, canyon ruins, and a violet castle."><svg class="routes" aria-hidden="true" viewBox="0 0 1000 400" preserveAspectRatio="none"><g fill="none" stroke-linecap="round"><path id="trail" d="M150 277 C230 267 212 208 313 200 S396 179 500 117 M500 117 C568 137 559 227 490 294 M490 294 C413 280 400 219 311 202 S190 178 170 111 M490 294 C599 318 708 257 850 290 M850 290 C899 228 860 178 840 114"/><use href="#trail" stroke="#3d4c38" stroke-width="4" opacity=".66" stroke-dasharray="3 7"/><use href="#trail" stroke="#f6df9b" stroke-width="2.5" stroke-dasharray="3 7"/></g></svg>' + points + '</div><div class="map-stamp">' + icon('map', 14) + 'Overworld</div><button class="map-expand" data-act="expand" aria-label="Expand world map" title="Expand map">' + icon('expand', 15) + '</button><div class="map-rose">N' + rose() + '</div><div class="map-tools"><button data-act="zoom-out" aria-label="Zoom out" title="Zoom out">' + icon('minus', 15) + '</button><button data-act="zoom-in" aria-label="Zoom in" title="Zoom in">' + icon('plus', 15) + '</button></div></section>';
   }
-  function nextCard(l) {
-    if (!l)
-      return '';
-    const resume = !!player.sessions[l.id] && !player.complete[l.id];
-    return '<section class="next-card"><div class="next-emblem">' + icon('flag', 27) + '</div><div class="next-body"><div class="tinycap">Your next quest</div><h3>' + esc(l.title) + '</h3><div class="next-small">' + esc(getRealm(l).name) + '<span class="dotsep">·</span>' + gradeName(l.grade) + '</div></div><button class="btn" data-lesson="' + esc(l.id) + '">' + icon('play', 14) + (resume ? 'Resume quest' : player.complete[l.id] ? 'Replay quest' : 'Begin quest') + '</button></section>';
+  function mapRecommendation(progress) {
+    const lesson = nextQuest(progress);
+    if (!lesson) return null;
+    return {
+      lesson,
+      action: progress.complete[lesson.id] ? 'Replay quest' : progress.sessions[lesson.id] ? 'Resume quest' : 'Begin quest'
+    };
+  }
+  function nextCard(recommendation) {
+    if (!recommendation) return '';
+    const { lesson, action } = recommendation;
+    return '<section class="next-card"><div class="next-emblem">' + icon('flag', 27) + '</div><div class="next-body"><div class="tinycap">Your next quest</div><h3>' + esc(lesson.title) + '</h3>' +
+      '<div class="next-small"><span data-next-quest="realm">' + esc(getRealm(lesson).name) + '</span><span class="dotsep">·</span><span data-next-quest="grade">' + gradeName(lesson.grade) + '</span></div></div>' +
+      '<button class="btn" data-lesson="' + esc(lesson.id) + '">' + icon('play', 14) + '<span data-next-quest="action">' + action + '</span></button></section>';
+  }
+  function refreshMapRecommendation(progress) {
+    const recommendation = mapRecommendation(progress);
+    const card = $('.next-card');
+    if (!card || !recommendation) return;
+    const { lesson, action } = recommendation;
+    const scroll = [window.scrollX, window.scrollY];
+    const button = $('button[data-lesson]', card);
+    if (button.dataset.lesson !== lesson.id) {
+      $('h3', card).textContent = lesson.title;
+      $('[data-next-quest="realm"]', card).textContent = getRealm(lesson).name;
+      $('[data-next-quest="grade"]', card).textContent = gradeName(lesson.grade);
+      button.dataset.lesson = lesson.id;
+    }
+    const label = $('[data-next-quest="action"]', card);
+    if (label.textContent !== action) label.textContent = action;
+    const current = $('.map-point.current');
+    const marker = $('.map-point[data-realm="' + lesson.realm + '"]');
+    if (marker !== current) {
+      current?.classList.remove('current');
+      current?.removeAttribute('aria-current');
+      marker?.classList.add('current');
+      marker?.setAttribute('aria-current', 'true');
+    }
+    if (window.scrollX !== scroll[0] || window.scrollY !== scroll[1]) window.scrollTo(...scroll);
   }
   function realmCard(r, i) {
     const all = inRealm(i + 1), list = all.filter(gradeFilter);
@@ -281,7 +325,9 @@
     return '<button class="realm-card" data-realm="' + (i + 1) + '"><div class="realm-art"><img src="assets/realm-' + (i + 1) + '.webp" alt="' + r.scene + '" loading="lazy"><span class="realm-no">' + icon(r.icon, 12) + 'Realm 0' + (i + 1) + '</span>' + mode + '</div><div class="realm-copy"><h3>' + r.name + '</h3><p>' + r.topic + '</p><div class="card-foot"><span>' + icon('flag', 13) + list.length + ' quests</span><span class="realm-grade">' + gradeRange(list) + '</span></div></div></button>';
   }
   function mapPage() {
-    return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView() + window.RelayAtlas.card(relay.view()) + nextCard(nextQuest()) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
+    const progress = sessionOnly ? player : playerState(readPlayer() ?? player);
+    const recommendation = mapRecommendation(progress);
+    return heading('Adventure overview', 'World Map', 'Chart your course through six realms of K–12 mathematics.', selectGrade()) + mapView(recommendation?.lesson.realm ?? 1) + window.RelayAtlas.card(relay.view()) + nextCard(recommendation) + '<div class="section-heading"><div class="section-title"><h2>Explore the realms</h2><span class="sub-count">6 realms</span></div><button class="text-button" data-go="journal">' + icon('book', 15) + 'Quest journal</button></div><div class="card-grid">' + realms.map(realmCard).join('') + '</div>';
   }
   function questRow(l) {
     const realm = explorations[l.realm];
