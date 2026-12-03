@@ -44,6 +44,13 @@
       .mlm-row{border:1px solid #c5ceaf;background:#f9faec;border-radius:8px;padding:.6rem .5rem;text-align:center;overflow-wrap:anywhere;font-size:.88rem}
       .mlm-row b{font:650 1.1rem var(--serif,Georgia,serif);display:block;margin:.35rem 0 0}
       .mlm-row.active{background:#dae7ca;border-color:#698866;box-shadow:inset 0 -3px 0 #719269}
+      .mlm-expedition .mlm-svg{height:auto;max-width:340px}
+      .mlm-expedition .mlm-control input[type=range]{height:32px}
+      .mlm-expedition .mlm-controls{margin-bottom:.85rem}
+      .mlm-expedition-limits{margin:.65rem 0;font-size:.9rem}
+      .mlm-expedition-limits ul{margin:.35rem 0;padding-inline-start:1.25rem}
+      .mlm-expedition-limits li+li{margin-top:.3rem}
+      .mlm-expedition-optima:not(:empty){margin-top:.55rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -267,6 +274,113 @@
     return match ? Number(match[1]) : NaN;
   }
 
+  const expeditionWeight = {
+    label: 'Weight limit', coefficients: [2, 1], capacity: 8, unit: 'weight unit',
+    story: 'Water kits weigh 2 units each and food kits weigh 1. The crew can carry up to 8 weight units.'
+  };
+  const expeditionScenarios = [
+    {
+      name: 'Packing limits',
+      objective: [3, 2],
+      limits: [
+        { label: 'Kit limit', coefficients: [1, 1], capacity: 6, unit: 'kit', story: 'There is room for at most 6 kits in all.' },
+        expeditionWeight
+      ]
+    },
+    {
+      name: 'Tied vertices',
+      objective: [2, 3],
+      limits: [
+        { label: 'Space limit', coefficients: [2, 3], capacity: 12, unit: 'space unit', story: 'Water kits use 2 space units each and food kits use 3. The crew has 12 space units.' },
+        expeditionWeight
+      ]
+    }
+  ];
+  const dot = ([a,b],[x,y]) => a*x+b*y;
+  const pointName = ([x,y]) => `(${compact(x)}, ${compact(y)})`;
+  const linearTerms = ([a,b]) => `${a===1?'':a}x + ${b===1?'':b}y`;
+
+  function expeditionReading(scenarioIndex,reward) {
+    const scenario = expeditionScenarios[scenarioIndex];
+    const { limits, objective } = scenario;
+    const [first, second] = limits;
+    const [a,b] = first.coefficients, [c,d] = second.coefficients;
+    const determinant = a*d-b*c;
+    const corner = [(first.capacity*d-b*second.capacity)/determinant, (a*second.capacity-first.capacity*c)/determinant];
+    const xMax = Math.min(first.capacity/a, second.capacity/c);
+    const yMax = Math.min(first.capacity/b, second.capacity/d);
+    const vertices = [[0,0],[0,yMax],corner,[xMax,0]];
+    const rewards = vertices.map(point=>dot(objective,point));
+    const maximum = Math.max(...rewards);
+    const contacts = [];
+    vertices.forEach((point,i)=>{
+      const j = (i+1)%vertices.length;
+      const start = rewards[i], end = rewards[j];
+      if (start===reward) contacts.push(point);
+      if (reward>Math.min(start,end) && reward<Math.max(start,end)) {
+        const portion = (reward-start)/(end-start);
+        contacts.push(point.map((value,axis)=>value+portion*(vertices[j][axis]-value)));
+      }
+    });
+    const wholePlans = [];
+    for (let x=0; x<=xMax; x++) {
+      for (let y=0; y<=yMax; y++) {
+        if (limits.every(limit=>dot(limit.coefficients,[x,y])<=limit.capacity)) wholePlans.push([x,y]);
+      }
+    }
+    return {
+      scenario, vertices, rewards, reward, maximum, contacts, wholePlans,
+      wholeOptima: wholePlans.filter(point=>dot(objective,point)===maximum),
+      line: [[0,reward/objective[1]],[reward/objective[0],0]],
+      equation: linearTerms(objective) + ' = ' + reward
+    };
+  }
+  window.ExpeditionOptimization = { read: expeditionReading };
+
+  function expeditionContact(reading) {
+    const { reward, maximum, contacts } = reading;
+    if (!contacts.length) return `No feasible intersection at reward ${reward}. The last feasible reward is ${maximum}.`;
+    if (reward===maximum && contacts.length===2)
+      return `The line lies along the optimal edge from ${pointName(contacts[0])} to ${pointName(contacts[1])}. Every point on that edge earns reward ${reward}.`;
+    if (reward===maximum) return `Last contact at ${pointName(contacts[0])}, the only optimal point at reward ${reward}.`;
+    if (contacts.length===1) return `The line touches the feasible region at ${pointName(contacts[0])}. Try a higher reward.`;
+    return 'The line crosses the feasible region. Raise the reward to find the last contact.';
+  }
+
+  function expeditionGraph(reading, selected, description) {
+    const xAt = x=>35+21*x, yAt = y=>193-21*y;
+    const screen = ([x,y])=>[compact(xAt(x)),compact(yAt(y))].join(' ');
+    const segment = (points,stroke,width,attrs)=>path('M'+points.map(screen).join('L'),stroke,width,'none',attrs);
+    const { scenario, vertices, contacts, wholePlans, line, equation, reward, maximum } = reading;
+    let art = path('M'+vertices.map(screen).join('L')+'Z',colors.green,1.5,colors.pale);
+    for (let i=1;i<=8;i++) {
+      art+=path(`M${xAt(i)} 25V193 M35 ${yAt(i)}H203`,'#becbb2',.7);
+    }
+    art+=path('M35 25V193H203',colors.ink,1.5);
+    for (const tick of [0,2,4,6,8]) {
+      art+=label(xAt(tick),207,tick,11);
+      if (tick) art+=label(21,yAt(tick),tick,11);
+    }
+    art+=label(220,193,'x',13)+label(35,12,'y',13);
+    for (const limit of scenario.limits) {
+      const [a,b] = limit.coefficients;
+      art+=segment([[0,limit.capacity/b],[limit.capacity/a,0]],'#546b80',1.4,'stroke-dasharray="4 3"');
+    }
+    art+=wholePlans.map(([x,y])=>circle(xAt(x),yAt(y),1.8,colors.green)).join('');
+    art+=segment(line,'#a04529',2.5,'data-objective-line=""');
+    if (contacts.length===2) art+=segment(contacts,'#8b321c',4.6,'data-feasible-segment=""');
+    art+=vertices.map(([x,y],i)=>circle(xAt(x),yAt(y),i===selected?6:3.4,i===selected?colors.gold:colors.leaf,colors.ink)).join('');
+    if (contacts.length===1) {
+      const [[x,y]] = contacts;
+      art+=`<circle cx="${xAt(x)}" cy="${yAt(y)}" r="8" fill="none" stroke="#8b321c" stroke-width="2" data-contact-point=""/>`;
+    }
+    if (contacts.length===2 && reward===maximum) {
+      const mid = contacts[0].map((value,i)=>(value+contacts[1][i])/2);
+      art+=circle(xAt(mid[0]),yAt(mid[1]),4,'#fff8dc','#8b321c');
+    }
+    return `<svg class="mlm-svg" viewBox="0 0 235 222" role="img" aria-label="${escape('Feasible region and reward line. '+equation+'. '+description)}">${art}</svg>`;
+  }
+
   function activityArt(lesson,index,turn) {
     const {id,model}=lesson, {rows}=model.activity,row=rows[index];
     const n=typeValue(row.input);
@@ -315,12 +429,6 @@
       }
       case 'g9-factoring': return grid(n+2,n+3);
       case 'g12-normal': return numberLine(0,(n-50)/5);
-      case 'g12-optimize': {
-        const points=[[0,0],[0,6],[2,4],[4,0]],xy=([x,y])=>[105+23*x,150-20*y],screen=points.map(xy);
-        return path('M102 151h151 M105 153V18',colors.green,1.5)+
-          path('M'+screen.map(p=>p.join(' ')).join('L')+'Z',colors.green,1.5,colors.pale)+
-          screen.map(([x,y],i)=>circle(x,y,i===index?6:3.5,i===index?colors.gold:colors.green)).join('')+label(270,150,'x',13)+label(96,17,'y',13);
-      }
     }
     const points=rows.map(r=>[typeValue(r.input),typeValue(r.output)]);
     if(points.every(pair=>pair.every(Number.isFinite))) {
@@ -328,6 +436,28 @@
       return chart(points,index,curves[id]);
     }
     return '';
+  }
+
+  function stepPlayback(root,container,count,show) {
+    let timer=null,index=0;
+    const play=document.createElement('button');
+    play.type='button';play.className='mlm-action';play.textContent='Play steps';
+    function stop() {
+      window.clearTimeout(timer);timer=null;play.textContent='Play steps';play.setAttribute('aria-pressed','false');
+    }
+    function step() {
+      if(!root.isConnected||index===count-1) {stop();return;}
+      show(++index);
+      timer=window.setTimeout(step,1600);
+    }
+    play.setAttribute('aria-pressed','false');
+    play.addEventListener('click',()=>{
+      if(timer!==null) {stop();return;}
+      index=0;show(index);play.textContent='Pause steps';play.setAttribute('aria-pressed','true');
+      timer=window.setTimeout(step,1200);
+    });
+    if(count>1) container.append(play);
+    return next=>{stop();index=next;show(index);};
   }
 
   function activityView(lesson, root,controls,display) {
@@ -347,30 +477,82 @@
       display(diagram,row.output,row.note,animate);
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
     };
-    let timer=null;
-    const play=document.createElement('button');
-    play.type='button';play.className='mlm-action';play.textContent='Play steps';
-    function stop() {
-      window.clearTimeout(timer);timer=null;play.textContent='Play steps';play.setAttribute('aria-pressed','false');
-    }
-    function step() {
-      if(!root.isConnected||index===rows.length-1) {stop();return;}
-      index++;draw();
-      timer=window.setTimeout(step,1600);
-    }
-    play.setAttribute('aria-pressed','false');
-    play.addEventListener('click',()=>{
-      if(timer!==null) {stop();return;}
-      index=0;draw();play.textContent='Pause steps';play.setAttribute('aria-pressed','true');
-      timer=window.setTimeout(step,1200);
-    });
-    buttons.forEach((b,i)=>b.addEventListener('click',()=>{stop();index=i;draw();}));
-    if(rows.length>1) selector.querySelector('.mlm-switch').append(play);
+    const select=stepPlayback(root,selector.querySelector('.mlm-switch'),rows.length,next=>{index=next;draw();});
+    buttons.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
     if(solid) {
       const spin=range(controls,'Rotate model',turn,0,360,1,v=>{turn=v;draw(false);},v=>v+'°');
       enableDrag(root,spin);
     }
     draw(false);
+  }
+
+  function expeditionView(root,controls,display) {
+    root.classList.add('mlm-expedition');
+    root.setAttribute('aria-label','Expedition reward line experiment');
+    const stage=root.querySelector('.mlm-stage');
+    const setup=document.createElement('div');
+    setup.innerHTML=`<fieldset class="mlm-options"><legend>Expedition scenario</legend><div class="mlm-switch">${expeditionScenarios.map(scenario=>
+      `<button type="button" aria-pressed="false">${escape(scenario.name)}</button>`).join('')}</div></fieldset><div class="mlm-expedition-limits"></div>`;
+    stage.before(setup,controls);
+    stage.querySelector('[aria-live]').insertAdjacentHTML('beforeend','<p class="mlm-note mlm-expedition-optima"></p>');
+    stage.insertAdjacentHTML('beforeend','<p class="mlm-cue">Shading shows the continuous region. Dots mark feasible whole-kit plans. The orange line marks your reward and dashed lines show the resource limits.</p>');
+    const limits=setup.querySelector('.mlm-expedition-limits');
+    const optima=stage.querySelector('.mlm-expedition-optima');
+    const scenarios=[...setup.querySelectorAll('button')];
+    let scenario=0,reward=12,selected=0;
+
+    const selector=document.createElement('fieldset');
+    selector.className='mlm-options';
+    selector.innerHTML='<legend>Feasible corner</legend><div class="mlm-switch">'+array(4,()=>'<button type="button" aria-pressed="false"></button>')+'</div>';
+    root.append(selector);
+    const vertices=[...selector.querySelectorAll('button')];
+    const reading=document.createElement('div');
+    reading.setAttribute('aria-live','polite');
+    reading.setAttribute('aria-atomic','true');
+    reading.innerHTML='<p class="mlm-result"></p><p class="mlm-note"></p>';
+    root.append(reading);
+
+    function setText(node,text) {
+      if(node.textContent!==text) node.textContent=text;
+    }
+    function draw() {
+      const result=expeditionReading(scenario,reward);
+      const detail=expeditionContact(result);
+      display(expeditionGraph(result,selected,detail),result.equation,detail,false);
+      let explanation='';
+      if(reward===result.maximum) {
+        const plans=result.wholeOptima.map(pointName);
+        if(result.contacts.length===2) {
+          const mid=result.contacts[0].map((value,i)=>(value+result.contacts[1][i])/2);
+          explanation=`The midpoint ${pointName(mid)} also earns reward ${reward} in the continuous model. ${plans.join(' and ')} are the only optimal whole-kit plans.`;
+        } else {
+          explanation=`The optimal point ${plans[0]} is also a whole-kit plan.`;
+        }
+      }
+      setText(optima,explanation);
+      vertices.forEach((button,i)=>{
+        setText(button,pointName(result.vertices[i]));
+        button.setAttribute('aria-pressed',String(selected===i));
+      });
+      const plan=result.vertices[selected];
+      const [first,second]=result.scenario.limits;
+      setText(reading.firstElementChild,'Reward '+result.rewards[selected]);
+      setText(reading.lastElementChild,`${pointName(plan)} uses ${plural(dot(first.coefficients,plan),first.unit)} and ${plural(dot(second.coefficients,plan),second.unit)}.`);
+    }
+    const select=stepPlayback(root,selector.querySelector('.mlm-switch'),vertices.length,index=>{selected=index;draw();});
+    vertices.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
+    range(controls,'Objective value',reward,0,16,1,value=>{reward=value;draw();},value=>value+' reward points');
+
+    function chooseScenario(index) {
+      scenario=index;
+      scenarios.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===scenario)));
+      const constraints=expeditionScenarios[scenario].limits;
+      limits.innerHTML='<ul>'+constraints.map(limit=>
+        `<li><strong>${escape(limit.label)} ${linearTerms(limit.coefficients)} ≤ ${limit.capacity}</strong>. ${escape(limit.story)}</li>`).join('')+'</ul><p>Both kit counts are nonnegative. x ≥ 0 and y ≥ 0.</p>';
+      select(0);
+    }
+    scenarios.forEach((button,i)=>button.addEventListener('click',()=>chooseScenario(i)));
+    chooseScenario(0);
   }
 
   function range(controls,name,value,min,max,step,changed,show=String) {
@@ -540,7 +722,8 @@
         stage.classList.add('mlm-change');
       }
     }
-    if(lesson.model.activity?.rows?.length) activityView(lesson,root,controls,display);
+    if(lesson.model.type==='expedition-optimization') expeditionView(root,controls,display);
+    else if(lesson.model.activity?.rows?.length) activityView(lesson,root,controls,display);
     else primaryView(lesson,root,controls,display);
   };
 })();

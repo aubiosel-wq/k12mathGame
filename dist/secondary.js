@@ -542,9 +542,9 @@
   ],null,[]);
   lesson('g12-optimize',4,'Stock the Expedition','HSA-CED · Modeling extension','Choose a feasible plan that maximizes a linear objective under constraints.','g9-linear g10-model','g12-derivative',[
     'Your crew can carry at most six kits. Water kits weigh 2 units and food kits weigh 1. With eight weight units available, feasible combinations compete for the best reward.',
-    'Plot nonnegative water kits x and food kits y. Shade below both x + y = 6 and 2x + y = 8. Slide a reward line 3x + 2y outward until it last touches the region.',
-    'A linear objective on a nonempty bounded polygon attains an optimum at a vertex. For integer counts, verify whole-number feasibility. A fractional continuous solution may need a separate integer search.'
-  ],M('plot',3,2,'Maximize 3x + 2y with x+y ≤ 6, 2x+y ≤ 8 and x,y ≥ 0.','Feasible corner',[['(0, 0)','Reward 0','No kits'],['(0, 6)','Reward 12','Six food kits'],['(2, 4)','Reward 14','Both resource limits reached'],['(4, 0)','Reward 12','Four water kits']]),[
+    'Plot nonnegative water kits x and food kits y. Shade below both x + y = 6 and 2x + y = 8. In Explore, raise the objective value R to slide the line 3x + 2y = R outward. Find the largest reward for which the line still meets the shaded region.',
+    'A linear objective on a nonempty bounded polygon attains an optimum at a vertex. If the reward line lies along an edge at the maximum, every point on that edge ties. Try Tied vertices in Explore, then check which optimal points are whole-number kit plans. Integer counts can require a separate search.'
+  ],{type:'expedition-optimization',caption:'Pack x water kits and y food kits. Move the reward line and compare its last contact with the feasible plans.'},[
     Q('Which plan satisfies both x + y ≤ 6 and 2x + y ≤ 8?','(2, 4)',['(3, 3)','(1, 6)','(4, 2)'],'The totals are 6 kits and 8 weight units. Each alternative breaches at least one limit.'),
     Q('At feasible corners (0,0), (0,4), (3,2) and (4,0), where is 2x + 3y largest?','(0,4) and (3,2) tie',['(4,0) only','(0,0) only','(3,2) only'],'The four objective values are 0, 12, 12, and 8. The two middle corners tie.')
   ]);
