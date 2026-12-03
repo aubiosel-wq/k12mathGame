@@ -367,14 +367,16 @@
   }
   function finishGuidedLesson(l, message) {
     if (player.complete[l.id]) return;
-    function award() {
-      const fresh = save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
-      chrome();
-      if (fresh) {
-        chime();
-        notify(message);
-      }
+    const fresh = save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
+    chrome();
+    if (fresh) {
+      chime();
+      notify(message);
     }
+  }
+  function finishCalculusLesson(lesson) {
+    if (player.complete[lesson.id]) return;
+    const award = () => finishGuidedLesson(lesson, 'Lesson complete. You earned 50 XP.');
     if (window.navigator?.locks) window.navigator.locks.request(`${key}:completion`, award);
     else award();
   }
@@ -523,7 +525,7 @@
     if (experiment) activeCalculus = calculus.mountExperiment(experiment, calculus.session);
     else if (challenge) {
       const lesson = byId.get(state.id);
-      activeCalculus = calculus.mountChallenge(challenge, calculus.session, () => finishGuidedLesson(lesson, 'Lesson complete. You earned 50 XP.'));
+      activeCalculus = calculus.mountChallenge(challenge, calculus.session, () => finishCalculusLesson(lesson));
     }
     const fractionLessonRoot = $('[data-fraction-lesson]');
     if (fractionLessonRoot)
