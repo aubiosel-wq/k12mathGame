@@ -250,10 +250,9 @@
     // Update shared totals without replacing the active lesson's local state or DOM.
     Object.assign(player, { complete, trailWins, days });
     refreshProgress();
-    if ((state.page === 'map' || $('#results')) && lessons.some(lesson => !!complete[lesson.id] !== !!previousCompletions[lesson.id])) {
-      if (state.page === 'map') refreshMapRecommendation(progress);
-      else renderList();
-    }
+    if (state.page === 'map') refreshMapRecommendation(progress);
+    else if ($('#results') && lessons.some(lesson => !!complete[lesson.id] !== !!previousCompletions[lesson.id]))
+      renderList();
     if (grid) {
       const cards = badgeCards();
       if (cards !== previousBadges) grid.innerHTML = cards;
@@ -299,16 +298,20 @@
     const card = $('.next-card');
     if (!card || !recommendation) return;
     const { lesson, action } = recommendation;
-    const scroll = [window.scrollX, window.scrollY];
     const button = $('button[data-lesson]', card);
-    if (button.dataset.lesson !== lesson.id) {
+    const label = $('[data-next-quest="action"]', card);
+    const questChanged = button.dataset.lesson !== lesson.id;
+    const actionChanged = label.textContent !== action;
+    if (!questChanged && !actionChanged) return;
+
+    const scroll = [window.scrollX, window.scrollY];
+    if (questChanged) {
       $('h3', card).textContent = lesson.title;
       $('[data-next-quest="realm"]', card).textContent = getRealm(lesson).name;
       $('[data-next-quest="grade"]', card).textContent = gradeName(lesson.grade);
       button.dataset.lesson = lesson.id;
     }
-    const label = $('[data-next-quest="action"]', card);
-    if (label.textContent !== action) label.textContent = action;
+    if (actionChanged) label.textContent = action;
     const current = $('.map-point.current');
     const marker = $('.map-point[data-realm="' + lesson.realm + '"]');
     if (marker !== current) {
