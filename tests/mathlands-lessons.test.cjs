@@ -43,9 +43,9 @@ function visit(hash, player) {
     storage,
     element: selector => document.querySelector(selector),
     get focus() { return focus; },
-    async activate(dataset) {
+    activate(dataset) {
       const button = { dataset };
-      await documentEvents.get('click')({
+      documentEvents.get('click')({
         detail: 0,
         target: { closest: selector => selector === 'button' ? button : null }
       });
@@ -73,21 +73,55 @@ test('legacy lesson and expedition XP are displayed without inventing fraction e
   assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
 });
 
-test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', async () => {
+test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
   const lesson = visit('#lesson/k-count', {});
   const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');
   const first = quest.challenges[0];
-  await lesson.activate({ step: '2' });
-  await lesson.activate({ answer: String((first.answer + 1) % first.options.length) });
+  lesson.activate({ step: '2' });
+  lesson.activate({ answer: String((first.answer + 1) % first.options.length) });
   assert.equal(lesson.focus, '.feedback.retry');
   assert.match(lesson.element('#lesson-result').textContent, /Try again/);
-  await lesson.activate({ answer: String(first.answer) });
+  lesson.activate({ answer: String(first.answer) });
   assert.equal(lesson.focus, '[data-act="advance"]');
   assert.match(lesson.element('#lesson-result').textContent, /That’s right/);
-  await lesson.activate({ answer: String(first.answer) });
+  lesson.activate({ answer: String(first.answer) });
   assert.equal(lesson.focus, '[data-act="advance"]');
-  await lesson.activate({ act: 'advance' });
+  lesson.activate({ act: 'advance' });
   assert.equal(lesson.focus, '[data-quiz-question]');
+});
+
+test('a stale lesson view edits one panel and preserves the latest progress for all lessons', () => {
+  const key = 'mathlands-player-v1';
+  const tab = visit('#lesson/k-count', {
+    sessions: { 'k-count': { step: 0, approach: 0 }, 'g12-derivative': { step: 1 } }
+  });
+  const latest = {
+    complete: { 'k-count': 100, 'g12-derivative': 200 },
+    sessions: {
+      'k-count': { step: 2, approach: 2, index: 1, solved: true, finished: true, reward: 50 },
+      'g12-derivative': { step: 2, finished: true, reward: 50 },
+      'g12-integral': { step: 1, approach: 1 }
+    },
+    fractionSessions: { '3-fractions': { version: 1, phase: 'practice', practiceIndex: 1 } }
+  };
+  tab.storage.setItem(key, JSON.stringify(latest));
+  tab.activate({ step: '1' });
+  const saved = JSON.parse(tab.storage.getItem(key));
+  assert.deepEqual(saved.sessions, { ...latest.sessions, 'k-count': { ...latest.sessions['k-count'], step: 1 } });
+  assert.deepEqual(saved.complete, latest.complete);
+  assert.deepEqual(saved.fractionSessions, latest.fractionSessions);
+});
+
+test('a stale ordinary quest completion preserves the recorded timestamp and reward', () => {
+  const key = 'mathlands-player-v1';
+  const solved = { step: 2, approach: 0, index: 1, solved: true };
+  const tab = visit('#lesson/k-count', { sessions: { 'k-count': solved } });
+  const completed = { ...solved, finished: true, reward: 50 };
+  tab.storage.setItem(key, JSON.stringify({ complete: { 'k-count': 100 }, sessions: { 'k-count': completed } }));
+  tab.activate({ act: 'advance' });
+  const saved = JSON.parse(tab.storage.getItem(key));
+  assert.equal(saved.complete['k-count'], 100);
+  assert.deepEqual(saved.sessions['k-count'], completed);
 });
 
 test('the sample bench remains a Measure Mesa lesson when reached through its deep link', () => {

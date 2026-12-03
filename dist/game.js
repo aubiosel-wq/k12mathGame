@@ -96,22 +96,19 @@
   }
   let sessionOnly = false;
   function save(edit) {
-    function write() {
-      // All progress writes start from the latest profile and apply only this action.
-      const progress = playerState(sessionOnly ? player : (readPlayer() ?? player));
-      const result = edit(progress);
-      Object.assign(player, progress);
-      if (!sessionOnly) {
-        try { localStorage.setItem(key, JSON.stringify(progress)); }
-        catch {
-          sessionOnly = true;
-          notify('Storage is unavailable. This session will keep your progress until you close it.');
-        }
+    // Apply this action to the latest profile so other lessons keep their saved state.
+    const progress = playerState(sessionOnly ? player : (readPlayer() ?? player));
+    const result = edit(progress);
+    Object.assign(player, progress);
+    if (!sessionOnly) {
+      try { localStorage.setItem(key, JSON.stringify(progress)); }
+      catch {
+        sessionOnly = true;
+        notify('Storage is unavailable. This session will keep your progress until you close it.');
       }
-      document.body.classList.toggle('reduce-motion', !!player.motion);
-      return result;
     }
-    return window.navigator?.locks ? window.navigator.locks.request(key, write) : write();
+    document.body.classList.toggle('reduce-motion', !!player.motion);
+    return result;
   }
   function chime() {
     if (!player.sound)
@@ -283,11 +280,11 @@
       };
     return s;
   }
-  async function openLesson(id) {
+  function openLesson(id) {
     if (!byId.has(id))
       return;
     const l = byId.get(id);
-    await save(progress => {
+    save(progress => {
       if (!fractionRail.has(id) && !calculusLessons.has(id) && progress.sessions[id]?.finished)
         delete progress.sessions[id];
       lessonSession(l, progress);
@@ -368,14 +365,18 @@
     s.reward = fresh ? 50 : 0;
     return fresh;
   }
-  async function finishGuidedLesson(l, message) {
+  function finishGuidedLesson(l, message) {
     if (player.complete[l.id]) return;
-    const fresh = await save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
-    chrome();
-    if (fresh) {
-      chime();
-      notify(message);
+    function award() {
+      const fresh = save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
+      chrome();
+      if (fresh) {
+        chime();
+        notify(message);
+      }
     }
+    if (window.navigator?.locks) window.navigator.locks.request(`${key}:completion`, award);
+    else award();
   }
   function victoryPage() {
     const l = byId.get(state.id);
@@ -424,8 +425,8 @@
   function gamesPage() {
     return heading('Realm expeditions', 'Trail Games', 'Play a three-round expedition in any realm and earn 25 XP for your first victory in each game.') + '<div id="trail-games"></div>';
   }
-  async function awardExpedition(id, label) {
-    const fresh = await save(progress => {
+  function awardExpedition(id, label) {
+    const fresh = save(progress => {
       const first = !progress.trailWins[id];
       progress.trailWins[id] ||= Date.now();
       const today = localDay();
@@ -458,7 +459,7 @@
       whole: review ? relay.view().evidence.rail : undefined,
       onState(next) {
         if (review) return;
-        return save(progress => { progress.fractionSessions[skillId] = next; });
+        save(progress => { progress.fractionSessions[skillId] = next; });
       },
       onEvidence(id, status, transfer) {
         if (status === 'independently-demonstrated') {
@@ -589,7 +590,7 @@
   }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
-  document.addEventListener('click', async e => {
+  document.addEventListener('click', e => {
     if (e.target.closest('.skip')) {
       e.preventDefault();
       $('#main').focus();
@@ -616,7 +617,7 @@
       return;
     }
     if (d.lesson) {
-      await openLesson(d.lesson);
+      openLesson(d.lesson);
       return;
     }
     if (d.tree) {
@@ -632,16 +633,14 @@
     const l = byId.get(state.id);
     if (d.step !== undefined && l) {
       const step = Number(d.step);
-      await save(progress => { lessonSession(l, progress).step = step; });
-      if (state.page !== 'lesson' || state.id !== l.id) return;
+      save(progress => { lessonSession(l, progress).step = step; });
       render();
       if (calculusLessons.has(l.id)) ($('[data-calculus-heading]') || $('.steps [data-step="' + step + '"]'))?.focus();
       return;
     }
     if (d.approach !== undefined && l) {
       const approach = Number(d.approach);
-      await save(progress => { lessonSession(l, progress).approach = approach; });
-      if (state.page !== 'lesson' || state.id !== l.id) return;
+      save(progress => { lessonSession(l, progress).approach = approach; });
       render();
       if (calculusLessons.has(l.id))
         ($('[data-approach="' + approach + '"]') || $('[data-calculus-heading]') || $('.steps [aria-pressed="true"]'))?.focus();
@@ -655,14 +654,13 @@
       state.picked = Number(d.answer);
       if (state.picked === q.answer) {
         state.feedback = '';
-        await save(progress => {
+        save(progress => {
           const session = lessonSession(l, progress);
           if (session.index === index) session.solved = true;
         });
       }
       else
         state.feedback = 'Try again. You can revisit the explanation or experiment in the model lab.';
-      if (state.page !== 'lesson' || state.id !== l.id) return;
       render();
       const current = lessonSession(l);
       const correct = current.index === index && current.solved;
@@ -709,7 +707,7 @@
         break;
       case 'clear-filters':
         clearList();
-        await save(progress => { progress.grade = 'all'; });
+        save(progress => { progress.grade = 'all'; });
         render();
         break;
       case 'advance': {
@@ -720,20 +718,19 @@
           return;
         state.feedback = '';
         state.picked = null;
-        const finished = await save(progress => {
+        const finished = save(progress => {
           const session = lessonSession(l, progress);
           if (session.index !== index || !session.solved) return false;
           if (index + 1 === l.challenges.length) {
-            markLessonComplete(progress, l);
+            if (!session.finished) markLessonComplete(progress, l);
             return true;
           }
           session.index++;
           session.solved = false;
           return false;
         });
-        if (finished) chime();
-        if (state.page !== 'lesson' || state.id !== l.id) return;
         if (finished) {
+          chime();
           go('victory', l.id);
           return;
         }
@@ -743,12 +740,12 @@
       }
     }
   });
-  document.addEventListener('submit', async e => {
+  document.addEventListener('submit', e => {
     if (e.target.id !== 'settings-form')
       return;
     e.preventDefault();
     const data = new FormData(e.target);
-    await save(progress => {
+    save(progress => {
       progress.name = String(data.get('name') || '').trim().slice(0, 32) || 'Explorer';
       progress.grade = String(data.get('grade'));
       progress.sound = data.has('sound');
@@ -761,12 +758,12 @@
     if (restoreMenu) $('[data-act="menu"]')?.focus({ preventScroll: true });
     notify('Settings saved for ' + player.name + '.');
   });
-  document.addEventListener('change', async e => {
+  document.addEventListener('change', e => {
     const type = e.target.dataset.filter;
     if (type === 'grade') {
       const grade = e.target.value;
       state.limit = 24;
-      await save(progress => { progress.grade = grade; });
+      save(progress => { progress.grade = grade; });
       render();
     }
     if (type === 'realm') {

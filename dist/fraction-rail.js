@@ -929,7 +929,6 @@
     const scaleLesson = scalingTask(skillId);
     const plotLesson = plotTask(skillId);
     let state = createState(skillId,review?null:saved);
-    let redrawId = 0;
     const controller = new AbortController();
     function draw() {
       let content;
@@ -954,17 +953,13 @@
       }
       element.innerHTML = '<section class="fr-workshop">'+content+'</section>';
     }
-    async function apply(action, source, redraw=true) {
+    function apply(action, source, redraw=true) {
       if (review && action.type==='begin-transfer') return;
-      const drawing = redraw ? ++redrawId : redrawId;
       const old = state;
       const result = transition(skillId,state,action);
       state = result.state;
-      if (!review && JSON.stringify(old)!==JSON.stringify(state)) {
-        const saving = onState?.(state);
-        if (saving?.then) await saving;
-      }
-      if (redraw && drawing===redrawId && !controller.signal.aborted) {
+      if (!review && JSON.stringify(old)!==JSON.stringify(state)) onState?.(state);
+      if (redraw) {
         draw();
         const target = result.focus ? element.querySelector('[data-fr-focus="'+result.focus+'"]') :
           source?.dataset.frAction ? Array.from(element.querySelectorAll('[data-fr-action]')).find(node=>
