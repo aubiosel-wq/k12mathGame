@@ -74,7 +74,6 @@
   const player = playerState(readPlayer());
   const earned = () => Object.keys(player.complete).filter(id => byId.has(id)).length;
   const xp = () => earned() * 50 + Object.keys(player.trailWins).length * 25;
-  const level = () => Math.floor(xp() / 250) + 1;
   const localDay = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   function streak() {
     const days = new Set(player.days);
@@ -216,12 +215,51 @@
     const [label, i] = pages[page];
     return '<button class="nav-item ' + (active === page ? 'active' : '') + '" ' + (active === page ? 'aria-current="page"' : '') + ' data-go="' + page + '">' + icon(i, 19) + label + '</button>';
   }
+  function progressSummary() {
+    const points = xp(), days = streak();
+    const level = Math.floor(points / 250) + 1;
+    const rankPoints = points % 250;
+    return {
+      width: rankPoints / 2.5 + '%',
+      xp: points + ' XP',
+      streak: days + ' day' + (days === 1 ? '' : 's'),
+      rank: rankNames[Math.min(level - 1, rankNames.length - 1)],
+      level: 'Level ' + level,
+      rankPoints: rankPoints + ' / 250 XP'
+    };
+  }
+  function refreshProgress() {
+    const { width, ...labels } = progressSummary();
+    for (const [name, value] of Object.entries(labels)) {
+      const target = $('[data-progress="' + name + '"]');
+      if (target && target.textContent !== value) target.textContent = value;
+    }
+    const track = $('.rank-track i');
+    if (track && track.style.width !== width) track.style.width = width;
+  }
+  function syncSharedProgress() {
+    if (sessionOnly) return;
+    const stored = readPlayer();
+    if (!stored) return;
+    const grid = $('.badge-grid');
+    const previousBadges = grid && badgeCards();
+    const { complete, trailWins, days } = playerState(stored);
+    // Update shared totals without replacing the active lesson's local state or DOM.
+    Object.assign(player, { complete, trailWins, days });
+    refreshProgress();
+    if (grid) {
+      const cards = badgeCards();
+      if (cards !== previousBadges) grid.innerHTML = cards;
+    }
+  }
   function chrome() {
     const parent = { lesson: 'journal', realm: state.relayRoute ? 'relay' : 'map', victory: 'journal' }[state.page] || state.page;
     const name = ({ realm: realms[Number(state.id) - 1]?.name, lesson: 'Quest', victory: 'Quest complete' })[state.page] || pages[parent][0];
-    const lvl = level();
-    $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'relay', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') + '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name">' + rankNames[Math.min(lvl - 1, rankNames.length - 1)] + '</div></div></div><div class="rank-track"><i style="width:' + xp() % 250 / 2.5 + '%"></i></div><div class="rank-meta"><span>Level ' + lvl + '</span><span>' + xp() % 250 + ' / 250 XP</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
-    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="' + drawerOpen + '">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div><div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + streak() + ' day' + (streak() === 1 ? '' : 's') + '</span><span class="head-stat xp" title="Experience earned">' + icon('gem', 17) + xp() + ' XP</span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
+    const progress = progressSummary();
+    $('#sidebar').innerHTML = '<button class="brand" data-go="map" aria-label="Mathlands home">' + rose('logo') + '<span><span class="brand-name">Mathlands</span><span class="brand-caption">Adventure Atlas</span></span></button><div class="rail-rule"><span></span></div><nav aria-label="Main navigation"><div class="nav-group"><p class="nav-heading">Adventure</p>' + ['map', 'relay', 'journal', 'tree', 'games'].map(p => navItem(p, parent)).join('') + '</div><div class="nav-group"><p class="nav-heading">Explorer</p>' + ['achievements', 'guide'].map(p => navItem(p, parent)).join('') + '</div></nav>' + rose('side-decoration') +
+      '<div class="sidebar-bottom"><div class="rank-box"><div class="rank-row"><div class="rank-icon">' + icon('stars', 25) + '</div><div><div class="rank-label tinycap">Explorer rank</div><div class="rank-name" data-progress="rank">' + progress.rank + '</div></div></div><div class="rank-track"><i style="width:' + progress.width + '"></i></div><div class="rank-meta"><span data-progress="level">' + progress.level + '</span><span data-progress="rankPoints">' + progress.rankPoints + '</span></div></div><div class="settings-nav"><button class="nav-item" data-act="settings">' + icon('settings', 17) + 'Settings</button></div></div>';
+    $('#topbar').innerHTML = '<div class="crumbs"><button class="menu-button" data-act="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="' + drawerOpen + '">' + icon('menu', 20) + '</button>' + icon('compass', 16) + '<span>Adventure</span>' + icon('right', 12) + '<strong>' + esc(name) + '</strong></div>' +
+      '<div class="head-tools"><span class="head-stat streak" title="Consecutive days with a completed quest or expedition">' + icon('flame', 17) + '<span data-progress="streak">' + progress.streak + '</span></span><span class="head-stat xp" role="group" aria-label="Experience earned" title="Experience earned">' + icon('gem', 17) + '<span data-progress="xp">' + progress.xp + '</span></span><span class="head-divider"></span><button class="avatar" data-act="settings" aria-label="Profile and settings for ' + esc(player.name) + '">' + icon('person', 21) + '</button></div>';
     document.title = 'Mathlands · ' + name;
   }
   function mapView() {
@@ -368,7 +406,7 @@
   function finishGuidedLesson(l, message) {
     if (player.complete[l.id]) return;
     const fresh = save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
-    chrome();
+    refreshProgress();
     if (fresh) {
       chime();
       notify(message);
@@ -416,10 +454,13 @@
     const link = v => '<button class="tree-link" data-tree="' + esc(v.id) + '"><strong>' + esc(v.title) + '</strong><small>' + gradeName(v.grade) + ' · ' + getRealm(v).name + '</small></button>';
     return heading('Connected learning', 'Skill Tree', 'Trace the ideas that prepare you for a quest and discover where they lead.') + '<div class="tree-controls"><label class="select-shell">' + icon('branch', 16) + '<select aria-label="Choose a concept" data-filter="tree">' + grades.map(g => '<optgroup label="' + gradeName(g) + '">' + lessons.filter(v => String(v.grade) === g).map(v => '<option value="' + esc(v.id) + '" ' + (l.id === v.id ? 'selected' : '') + '>' + esc(v.title) + '</option>').join('') + '</optgroup>').join('') + '</select>' + icon('down', 13) + '</label></div>' + fractionEvidencePanel(l) + '<div class="tree-map"><div class="tree-col"><h3>Builds on</h3>' + (parents.map(link).join('') || '<div class="tree-empty">Starting concept</div>') + '</div><div class="tree-core">' + icon(getRealm(l).icon, 28) + '<h3>' + esc(l.title) + '</h3><p>' + esc(l.concept) + '</p><button class="btn-outline" data-lesson="' + esc(l.id) + '">' + icon('play', 13) + 'Open quest</button></div><div class="tree-col"><h3>Leads to</h3>' + (children.map(link).join('') || '<div class="tree-empty">End of this learning path</div>') + '</div></div><div class="relationship"><h3>Related concepts</h3><div class="chips">' + (relatives.length ? relatives.map(id => '<button class="chip" data-tree="' + esc(id) + '">' + esc(byId.get(id).title) + '</button>').join('') : '<span class="sub">Explore neighboring concepts through the learning path above.</span>') + '</div></div>';
   }
-  function badgesPage() {
+  function badgeCards() {
     const n = earned(), r = new Set(Object.keys(player.complete).map(id => byId.get(id)?.realm).filter(Boolean)).size;
     const cards = [['flag', 'First footsteps', 'Complete your first quest.', n, 1], ['book', 'Field scholar', 'Complete ten mathematics quests.', n, 10], ['map', 'Realm hopper', 'Complete a quest in three different realms.', r, 3], ['compass', 'World explorer', 'Complete a quest in every realm.', r, 6], ['gem', 'Treasure keeper', 'Earn 2,500 experience points.', xp(), 2500], ['stars', 'Atlas keeper', 'Complete every quest in the atlas.', n, Math.max(1, lessons.length)]];
-    return heading('Explorer collection', 'Achievements', 'Earn milestones as you explore and master new concepts.') + '<div class="badge-grid">' + cards.map(([i, t, d, v, m]) => '<section class="badge-card"><div class="badge-mark ' + (v >= m ? '' : 'dim') + '">' + icon(i, 25) + '</div><h3>' + t + '</h3><p>' + d + '</p><div class="progress"><i style="width:' + Math.min(v / m * 100, 100) + '%"></i></div><small>' + (v >= m ? 'Earned' : Math.min(v, m) + ' / ' + m) + '</small></section>').join('') + '</div>';
+    return cards.map(([i, t, d, v, m]) => '<section class="badge-card"><div class="badge-mark ' + (v >= m ? '' : 'dim') + '">' + icon(i, 25) + '</div><h3>' + t + '</h3><p>' + d + '</p><div class="progress"><i style="width:' + Math.min(v / m * 100, 100) + '%"></i></div><small>' + (v >= m ? 'Earned' : Math.min(v, m) + ' / ' + m) + '</small></section>').join('');
+  }
+  function badgesPage() {
+    return heading('Explorer collection', 'Achievements', 'Earn milestones as you explore and master new concepts.') + '<div class="badge-grid">' + badgeCards() + '</div>';
   }
   function guidePage() {
     return heading('Explorer handbook', 'Field Guide', 'Find your way around the atlas and its learning paths.') + '<div class="guide-grid">' + [['map', 'Choose a realm', 'Use the World Map to explore by topic. The grade filter helps you find quests suited to your stage. Every realm is open to explore.'], ['book', 'Learn three ways', 'Each quest starts with a real situation, a visual explanation, and a mathematical rule. Switch approaches whenever another viewpoint would help.'], ['cube', 'Experiment', 'In the model lab, change quantities, rotate solids, or step through a worked example. Watch what changes and explain why.'], ['flag', 'Finish a quest', 'Solve each challenge to earn 50 XP. A missed answer gives you another attempt. You can return to field notes or the model at any time.'], ['branch', 'Follow connections', 'The Skill Tree shows prerequisites, follow-on quests, and related ideas. Select a concept to explore its neighborhood.'], ['medal', 'Keep your progress', 'Your completed quests, trail victories, current challenges, grade setting, and explorer rank are saved in this browser. Earn one level for every 250 XP.']].map(([i, t, p]) => '<section class="guide-card">' + icon(i, 24) + '<h3>' + t + '</h3><p>' + p + '</p></section>').join('') + '<section class="guide-card wide"><h3>Curriculum guide</h3><p>The atlas follows the major U.S. Common Core K–8 domains and high-school mathematical categories. High-school grade placements form a suggested course sequence. Advanced quests extend into precalculus and introductory calculus.</p><p><a href="https://corestandards.org/wp-content/uploads/2023/09/ADA-Compliant-Math-Standards.pdf" target="_blank" rel="noopener">Common Core State Standards for Mathematics</a></p></section></div>';
@@ -435,7 +476,7 @@
       if (!progress.days.includes(today)) progress.days.push(today);
       return first;
     });
-    chrome();
+    refreshProgress();
     chime();
     notify(label + (fresh ? ' You earned 25 XP.' : ''));
   }
@@ -796,6 +837,7 @@
     }
   });
   window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) syncSharedProgress();
     if ((event.key === fractionEvidence.key || event.key === null) && fractionEvidence.sync() && state.page === 'tree')
       render();
     if ((event.key!==relay.key && event.key!==null) || !relay.sync()) return;
@@ -803,6 +845,12 @@
       activeRelay.refresh({external:true});
       if (Number(state.id)===6) activeRealm?.setRelayReward(relayReward(relay.view()));
     } else if (['map','journal','relay'].includes(state.page)) render();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncSharedProgress();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) syncSharedProgress();
   });
   window.addEventListener('hashchange', () => {
     state.expanded = false;
