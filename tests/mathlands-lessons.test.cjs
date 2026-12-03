@@ -43,9 +43,9 @@ function visit(hash, player) {
     storage,
     element: selector => document.querySelector(selector),
     get focus() { return focus; },
-    activate(dataset) {
+    async activate(dataset) {
       const button = { dataset };
-      documentEvents.get('click')({
+      await documentEvents.get('click')({
         detail: 0,
         target: { closest: selector => selector === 'button' ? button : null }
       });
@@ -73,20 +73,20 @@ test('legacy lesson and expedition XP are displayed without inventing fraction e
   assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
 });
 
-test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
+test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', async () => {
   const lesson = visit('#lesson/k-count', {});
   const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');
   const first = quest.challenges[0];
-  lesson.activate({ step: '2' });
-  lesson.activate({ answer: String((first.answer + 1) % first.options.length) });
+  await lesson.activate({ step: '2' });
+  await lesson.activate({ answer: String((first.answer + 1) % first.options.length) });
   assert.equal(lesson.focus, '.feedback.retry');
   assert.match(lesson.element('#lesson-result').textContent, /Try again/);
-  lesson.activate({ answer: String(first.answer) });
+  await lesson.activate({ answer: String(first.answer) });
   assert.equal(lesson.focus, '[data-act="advance"]');
   assert.match(lesson.element('#lesson-result').textContent, /That’s right/);
-  lesson.activate({ answer: String(first.answer) });
+  await lesson.activate({ answer: String(first.answer) });
   assert.equal(lesson.focus, '[data-act="advance"]');
-  lesson.activate({ act: 'advance' });
+  await lesson.activate({ act: 'advance' });
   assert.equal(lesson.focus, '[data-quiz-question]');
 });
 

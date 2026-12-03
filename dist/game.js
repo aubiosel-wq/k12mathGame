@@ -57,25 +57,21 @@
   const defaults = {
     name: 'Explorer', grade: 'all', complete: {}, trailWins: {}, sessions: {}, fractionSessions: {}, last: '', sound: false, motion: false, days: []
   };
-  let stored = {};
-  try {
-    stored = JSON.parse(localStorage.getItem(key) || '{}') || {};
+  function readPlayer() {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
+    catch { return null; }
   }
-  catch {
+  function playerState(raw) {
+    const progress = { ...defaults, ...raw };
+    if (!grades.includes(progress.grade)) progress.grade = 'all';
+    for (const field of ['complete', 'trailWins', 'sessions', 'fractionSessions']) {
+      const value = progress[field];
+      progress[field] = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
+    }
+    progress.days = Array.isArray(progress.days) ? [...progress.days] : [];
+    return progress;
   }
-  const player = { ...defaults, ...stored };
-  if (!grades.includes(player.grade))
-    player.grade = 'all';
-  if (!player.complete || typeof player.complete !== 'object')
-    player.complete = {};
-  if (!player.sessions || typeof player.sessions !== 'object')
-    player.sessions = {};
-  if (!player.fractionSessions || typeof player.fractionSessions !== 'object' || Array.isArray(player.fractionSessions))
-    player.fractionSessions = {};
-  if (!Array.isArray(player.days))
-    player.days = [];
-  if (!player.trailWins || typeof player.trailWins !== 'object')
-    player.trailWins = {};
+  const player = playerState(readPlayer());
   const earned = () => Object.keys(player.complete).filter(id => byId.has(id)).length;
   const xp = () => earned() * 50 + Object.keys(player.trailWins).length * 25;
   const level = () => Math.floor(xp() / 250) + 1;
@@ -98,22 +94,24 @@
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => $('#notice').textContent = '', 3300);
   }
-  function save(fractionSkill) {
-    try {
-      const latest = JSON.parse(localStorage.getItem(key) || '{}') || {};
-      player.complete = { ...latest.complete, ...player.complete };
-      player.trailWins = { ...latest.trailWins, ...player.trailWins };
-      player.days = [...new Set([...(Array.isArray(latest.days) ? latest.days : []), ...player.days])];
-      if (latest.fractionSessions && typeof latest.fractionSessions === 'object' && !Array.isArray(latest.fractionSessions)) {
-        const editing = fractionSkill ? { [fractionSkill]: player.fractionSessions[fractionSkill] } : {};
-        player.fractionSessions = { ...latest.fractionSessions, ...editing };
+  let sessionOnly = false;
+  function save(edit) {
+    function write() {
+      // All progress writes start from the latest profile and apply only this action.
+      const progress = playerState(sessionOnly ? player : (readPlayer() ?? player));
+      const result = edit(progress);
+      Object.assign(player, progress);
+      if (!sessionOnly) {
+        try { localStorage.setItem(key, JSON.stringify(progress)); }
+        catch {
+          sessionOnly = true;
+          notify('Storage is unavailable. This session will keep your progress until you close it.');
+        }
       }
-      localStorage.setItem(key, JSON.stringify(player));
+      document.body.classList.toggle('reduce-motion', !!player.motion);
+      return result;
     }
-    catch {
-      notify('Storage is unavailable. This session will keep your progress until you close it.');
-    }
-    document.body.classList.toggle('reduce-motion', !!player.motion);
+    return window.navigator?.locks ? window.navigator.locks.request(key, write) : write();
   }
   function chime() {
     if (!player.sound)
@@ -277,23 +275,24 @@
       : '<button class="back" data-go="map">' + icon('left', 14) + 'World Map</button>';
     return back + '<div class="realm-banner"><img alt="' + r.scene + '" src="assets/realm-' + id + '.webp"><div class="banner-content"><div class="eyebrow">Realm 0' + id + '</div><h1>' + r.name + '</h1><p>' + r.about + '</p></div></div>' + sectionHead('Realm quests') + filters(true);
   }
-  function lessonSession(l) {
-    let s = player.sessions[l.id];
-    if (!s || typeof s !== 'object')
-      s = player.sessions[l.id] = {
+  function lessonSession(l, progress = player) {
+    let s = progress.sessions[l.id];
+    if (!s || typeof s !== 'object' || Array.isArray(s))
+      s = progress.sessions[l.id] = {
         step: 0, approach: 0, index: 0, solved: false
       };
     return s;
   }
-  function openLesson(id) {
+  async function openLesson(id) {
     if (!byId.has(id))
       return;
     const l = byId.get(id);
-    if (!fractionRail.has(id) && !calculusLessons.has(id) && player.sessions[id]?.finished)
-      delete player.sessions[id];
-    lessonSession(l);
-    player.last = id;
-    save();
+    await save(progress => {
+      if (!fractionRail.has(id) && !calculusLessons.has(id) && progress.sessions[id]?.finished)
+        delete progress.sessions[id];
+      lessonSession(l, progress);
+      progress.last = id;
+    });
     state.feedback = '';
     state.picked = null;
     go('lesson', id);
@@ -358,27 +357,24 @@
       '</ol></nav><section class="lesson-paper fraction-paper"><div data-fraction-lesson></div></section>' +
       '<div class="link-strip">' + icon('branch', 16) + '<button class="text-button" data-tree="' + esc(l.id) + '">See this concept in the skill tree</button>' + fullLesson + '</div>';
   }
-  function markLessonComplete(l) {
-    const s = lessonSession(l);
-    const fresh = !player.complete[l.id];
-    player.complete[l.id] = player.complete[l.id] || Date.now();
+  function markLessonComplete(progress, l) {
+    const s = lessonSession(l, progress);
+    const fresh = !progress.complete[l.id];
+    progress.complete[l.id] ||= Date.now();
     s.finished = true;
     const today = localDay();
-    if (!player.days.includes(today))
-      player.days.push(today);
+    if (!progress.days.includes(today))
+      progress.days.push(today);
     s.reward = fresh ? 50 : 0;
-    save();
-    chime();
     return fresh;
   }
-  function finish(l) {
-    markLessonComplete(l);
-    go('victory', l.id);
-  }
-  function finishFractionLesson(l) {
-    if (!player.complete[l.id] && markLessonComplete(l)) {
-      chrome();
-      notify('Fraction lesson complete. You earned 50 XP.');
+  async function finishGuidedLesson(l, message) {
+    if (player.complete[l.id]) return;
+    const fresh = await save(progress => !progress.complete[l.id] && markLessonComplete(progress, l));
+    chrome();
+    if (fresh) {
+      chime();
+      notify(message);
     }
   }
   function victoryPage() {
@@ -428,13 +424,14 @@
   function gamesPage() {
     return heading('Realm expeditions', 'Trail Games', 'Play a three-round expedition in any realm and earn 25 XP for your first victory in each game.') + '<div id="trail-games"></div>';
   }
-  function awardExpedition(id, label) {
-    const fresh = !player.trailWins[id];
-    player.trailWins[id] = player.trailWins[id] || Date.now();
-    const today = localDay();
-    if (!player.days.includes(today))
-      player.days.push(today);
-    save();
+  async function awardExpedition(id, label) {
+    const fresh = await save(progress => {
+      const first = !progress.trailWins[id];
+      progress.trailWins[id] ||= Date.now();
+      const today = localDay();
+      if (!progress.days.includes(today)) progress.days.push(today);
+      return first;
+    });
     chrome();
     chime();
     notify(label + (fresh ? ' You earned 25 XP.' : ''));
@@ -451,8 +448,9 @@
     const skillId = lesson.id;
     const review = state.fromRailWorkshop;
     const saved = player.fractionSessions[skillId];
+    const complete = () => finishGuidedLesson(lesson, 'Fraction lesson complete. You earned 50 XP.');
     if (!review && fractionRail.createState(skillId, saved).completed)
-      finishFractionLesson(lesson);
+      complete();
     return fractionRail.mount(element, {
       skillId,
       state: saved,
@@ -460,8 +458,7 @@
       whole: review ? relay.view().evidence.rail : undefined,
       onState(next) {
         if (review) return;
-        player.fractionSessions[skillId] = next;
-        save(skillId);
+        return save(progress => { progress.fractionSessions[skillId] = next; });
       },
       onEvidence(id, status, transfer) {
         if (status === 'independently-demonstrated') {
@@ -471,30 +468,9 @@
         }
       },
       onComplete() {
-        if (!review) finishFractionLesson(lesson);
+        if (!review) complete();
       }
     });
-  }
-  function finishCalculusLesson(lesson) {
-    if (player.complete[lesson.id]) return;
-    function award() {
-      if (player.complete[lesson.id]) return;
-      let saved;
-      try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Use this tab's progress. */ }
-      const earnedAt = saved?.complete?.[lesson.id];
-      if (earnedAt) {
-        player.complete = { ...saved.complete, ...player.complete, [lesson.id]: earnedAt };
-        const session = lessonSession(lesson);
-        session.finished = true;
-        session.reward = saved.sessions?.[lesson.id]?.reward ?? 50;
-        chrome();
-      } else if (markLessonComplete(lesson)) {
-        chrome();
-        notify('Lesson complete. You earned 50 XP.');
-      }
-    }
-    if (navigator.locks) navigator.locks.request(`${key}:lesson:${lesson.id}`, award);
-    else award();
   }
   let activeRealm = null, activeRelay = null, activeFraction = null, activeCalculus = null, unbindRelayPage = null, lessonAnnouncement;
   function render() {
@@ -544,7 +520,10 @@
     const experiment = $('[data-calculus-experiment]');
     const challenge = $('[data-calculus-challenge]');
     if (experiment) activeCalculus = calculus.mountExperiment(experiment, calculus.session);
-    else if (challenge) activeCalculus = calculus.mountChallenge(challenge, calculus.session, () => finishCalculusLesson(byId.get(state.id)));
+    else if (challenge) {
+      const lesson = byId.get(state.id);
+      activeCalculus = calculus.mountChallenge(challenge, calculus.session, () => finishGuidedLesson(lesson, 'Lesson complete. You earned 50 XP.'));
+    }
     const fractionLessonRoot = $('[data-fraction-lesson]');
     if (fractionLessonRoot)
       activeFraction = mountFractionLesson(fractionLessonRoot, byId.get(state.id));
@@ -610,7 +589,7 @@
   }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     if (e.target.closest('.skip')) {
       e.preventDefault();
       $('#main').focus();
@@ -637,7 +616,7 @@
       return;
     }
     if (d.lesson) {
-      openLesson(d.lesson);
+      await openLesson(d.lesson);
       return;
     }
     if (d.tree) {
@@ -653,34 +632,42 @@
     const l = byId.get(state.id);
     if (d.step !== undefined && l) {
       const step = Number(d.step);
-      lessonSession(l).step = step;
-      save();
+      await save(progress => { lessonSession(l, progress).step = step; });
+      if (state.page !== 'lesson' || state.id !== l.id) return;
       render();
       if (calculusLessons.has(l.id)) ($('[data-calculus-heading]') || $('.steps [data-step="' + step + '"]'))?.focus();
       return;
     }
     if (d.approach !== undefined && l) {
-      lessonSession(l).approach = Number(d.approach);
-      save();
+      const approach = Number(d.approach);
+      await save(progress => { lessonSession(l, progress).approach = approach; });
+      if (state.page !== 'lesson' || state.id !== l.id) return;
       render();
-      if (calculusLessons.has(l.id)) $('[data-approach="' + Number(d.approach) + '"]')?.focus();
+      if (calculusLessons.has(l.id))
+        ($('[data-approach="' + approach + '"]') || $('[data-calculus-heading]') || $('.steps [aria-pressed="true"]'))?.focus();
       return;
     }
     if (d.answer !== undefined && l) {
-      const s = lessonSession(l), q = l.challenges[s.index];
-      if (s.solved || !q)
+      const { index, solved } = lessonSession(l);
+      const q = l.challenges[index];
+      if (solved || !q)
         return;
       state.picked = Number(d.answer);
       if (state.picked === q.answer) {
-        s.solved = true;
         state.feedback = '';
-        save();
+        await save(progress => {
+          const session = lessonSession(l, progress);
+          if (session.index === index) session.solved = true;
+        });
       }
       else
         state.feedback = 'Try again. You can revisit the explanation or experiment in the model lab.';
+      if (state.page !== 'lesson' || state.id !== l.id) return;
       render();
-      const result = s.solved ? 'That’s right. ' + q.why : state.feedback;
-      $(s.solved ? '[data-act="advance"]' : '.feedback.retry')?.focus();
+      const current = lessonSession(l);
+      const correct = current.index === index && current.solved;
+      const result = correct ? 'That’s right. ' + q.why : state.feedback;
+      $(correct ? '[data-act="advance"]' : state.feedback ? '.feedback.retry' : '[data-quiz-question]')?.focus();
       lessonAnnouncement = setTimeout(() => {
         $('#lesson-result').textContent = result;
       }, 60);
@@ -722,41 +709,51 @@
         break;
       case 'clear-filters':
         clearList();
-        player.grade = 'all';
-        save();
+        await save(progress => { progress.grade = 'all'; });
         render();
         break;
       case 'advance': {
         if (!l)
           return;
-        const s = lessonSession(l);
-        if (!s.solved)
+        const { index, solved } = lessonSession(l);
+        if (!solved)
           return;
         state.feedback = '';
         state.picked = null;
-        if (s.index + 1 === l.challenges.length) {
-          finish(l);
+        const finished = await save(progress => {
+          const session = lessonSession(l, progress);
+          if (session.index !== index || !session.solved) return false;
+          if (index + 1 === l.challenges.length) {
+            markLessonComplete(progress, l);
+            return true;
+          }
+          session.index++;
+          session.solved = false;
+          return false;
+        });
+        if (finished) chime();
+        if (state.page !== 'lesson' || state.id !== l.id) return;
+        if (finished) {
+          go('victory', l.id);
           return;
         }
-        s.index++;
-        s.solved = false;
-        save();
         render();
         $('[data-quiz-question]')?.focus();
         break;
       }
     }
   });
-  document.addEventListener('submit', e => {
+  document.addEventListener('submit', async e => {
     if (e.target.id !== 'settings-form')
       return;
     e.preventDefault();
     const data = new FormData(e.target);
-    player.name = String(data.get('name') || '').trim().slice(0, 32) || 'Explorer';
-    player.grade = String(data.get('grade'));
-    player.sound = data.has('sound');
-    player.motion = data.has('motion');
-    save();
+    await save(progress => {
+      progress.name = String(data.get('name') || '').trim().slice(0, 32) || 'Explorer';
+      progress.grade = String(data.get('grade'));
+      progress.sound = data.has('sound');
+      progress.motion = data.has('motion');
+    });
     $('#dialog').close();
     const restoreMenu = drawerOpen;
     closeDrawer();
@@ -764,12 +761,12 @@
     if (restoreMenu) $('[data-act="menu"]')?.focus({ preventScroll: true });
     notify('Settings saved for ' + player.name + '.');
   });
-  document.addEventListener('change', e => {
+  document.addEventListener('change', async e => {
     const type = e.target.dataset.filter;
     if (type === 'grade') {
-      player.grade = e.target.value;
+      const grade = e.target.value;
       state.limit = 24;
-      save();
+      await save(progress => { progress.grade = grade; });
       render();
     }
     if (type === 'realm') {
