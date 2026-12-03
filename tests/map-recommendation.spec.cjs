@@ -5,6 +5,8 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 const playerKey = 'mathlands-player-v1';
 const summit = 'g12-derivative';
 const summitTitle = 'Instant Speed at the Summit';
+const reservoir = 'g12-integral';
+const reservoirTitle = 'The Reservoir Accumulator';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const card = page => page.locator('.next-card');
 const action = page => card(page).getByRole('button');
@@ -15,8 +17,11 @@ const snapshot = page => page.evaluate(key => JSON.parse(localStorage.getItem(ke
 const scroll = page => page.evaluate(() => [scrollX, scrollY]);
 const activate = (control, touch) => touch ? control.tap() : control.press('Enter');
 const speed = page => page.getByRole('spinbutton', { name: 'Instantaneous speed (m/s)' });
+const liters = page => page.getByRole('spinbutton', { name: 'Net change (liters)' });
 const feedback = page => page.getByRole('status', { name: 'Answer feedback' });
 const lastStorageSave = page => page.evaluate(() => window.lastMapStorageSave);
+const mapAnnouncements = page => page.evaluate(() => window.mapAnnouncements);
+const mapStatus = page => page.locator('#map-recommendation-status');
 
 async function seedProfile(page, profile) {
   await page.addInitScript(({ key, profile }) => {
@@ -42,12 +47,49 @@ async function watchMapProgress(page) {
 
 async function expectRecommendation(page, title, id, label, realm) {
   await expect(card(page).getByRole('heading', { name: title, exact: true })).toBeVisible();
-  await expect(action(page)).toHaveAccessibleName(label);
+  await expect(action(page)).toHaveText(label);
+  await expect(action(page)).toHaveAccessibleName(label + ' ' + title);
   await expect(action(page)).toHaveAttribute('data-lesson', id);
   const current = mapFrame(page).locator('.map-point.current');
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('data-realm', String(realm));
   await expect(current).toHaveAttribute('aria-current', 'true');
+}
+
+async function watchMapAnnouncements(page) {
+  await expect(mapStatus(page)).toHaveAttribute('role', 'status');
+  await expect(mapStatus(page)).toHaveAttribute('aria-live', 'polite');
+  await expect(mapStatus(page)).toHaveAttribute('aria-atomic', 'true');
+  await expect(mapStatus(page)).toBeEmpty();
+  await mapStatus(page).evaluate(node => {
+    const announcements = [];
+    window.mapAnnouncements = announcements;
+    new MutationObserver(() => announcements.push(node.textContent)).observe(node, {
+      childList: true, characterData: true, subtree: true
+    });
+  });
+}
+
+async function expectMapAccessibilityTree(page, name) {
+  const connection = await page.context().newCDPSession(page);
+  try {
+    const { root } = await connection.send('DOM.getDocument');
+    const inspect = async selector => {
+      const { nodeId } = await connection.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+      const { nodes } = await connection.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+      return nodes[0];
+    };
+    const control = await inspect('.next-card button');
+    expect(control.ignored).toBe(false);
+    expect(control.role.value).toBe('button');
+    expect(control.name.value).toBe(name);
+    const status = await inspect('#map-recommendation-status');
+    expect(status.ignored).toBe(false);
+    expect(status.role.value).toBe('status');
+    expect(status.properties.find(property => property.name === 'live').value.value).toBe('polite');
+  } finally {
+    await connection.detach();
+  }
 }
 
 async function completeQuest(map, lesson, id, answers, totalXP, touch = false) {
@@ -167,10 +209,13 @@ test('finishing the last quest in a grade updates the same focused action to Rep
   await page.goto('/#map');
   await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Begin quest', 1);
   await watchMapProgress(page);
+  await watchMapAnnouncements(page);
   const lesson = await context.newPage();
   await action(page).focus();
   const saved = await completeQuest(page, lesson, 'k-count', ['B 3', 'C 5'], 400);
   await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Replay quest', 1);
+  await expectMapAccessibilityTree(page, 'Replay quest Counting the Meadow');
+  await expect(mapStatus(page)).toHaveText('Counting the Meadow. Replay quest.');
   await expect(action(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#lesson\/k-count$/);
@@ -186,16 +231,20 @@ async function openJournalQuest(page, title, touch) {
   await activate(page.locator('#results').getByRole('button', { name: new RegExp(title) }), touch);
 }
 
-async function startSummitTransfer(page, touch) {
-  await openJournalQuest(page, summitTitle, touch);
-  await expect(page).toHaveURL(/#lesson\/g12-derivative$/);
+async function startTransfer(page, { id, title, answer, guided }, touch) {
+  await openJournalQuest(page, title, touch);
+  await expect(page).toHaveURL(new RegExp('#lesson/' + id + '$'));
   await activate(button(page, 'Explore'), touch);
   await activate(button(page, 'Start challenge'), touch);
-  await speed(page).fill('18');
-  await activate(touch ? button(page, 'Check answer') : speed(page), touch);
+  await answer.fill(guided);
+  await activate(touch ? button(page, 'Check answer') : answer, touch);
   await expect(feedback(page)).toContainText('Correct.');
   await activate(button(page, 'Start transfer'), touch);
   await expect(page.getByRole('heading', { name: 'Transfer problem 1' })).toBeFocused();
+}
+
+function startSummitTransfer(page, touch) {
+  return startTransfer(page, { id: summit, title: summitTitle, answer: speed(page), guided: '18' }, touch);
 }
 
 for (const input of ['keyboard', 'touch']) {
@@ -270,7 +319,9 @@ test('a same-quest resume label survives stale saves and an outside-grade unfini
   await page.goto('/#map');
   await grade(page).selectOption('K');
   await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Begin quest', 1);
+  await expectMapAccessibilityTree(page, 'Begin quest Counting the Meadow');
   await watchMapProgress(page);
+  await watchMapAnnouncements(page);
   const stale = await context.newPage();
   await stale.goto('/#lesson/g12-integral');
   const quest = await context.newPage();
@@ -282,6 +333,7 @@ test('a same-quest resume label survives stale saves and an outside-grade unfini
   await expect.poll(async () => (await lastStorageSave(page))?.sessions[summit]?.step).toBe(2);
   await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Begin quest', 1);
   await expect(grade(page)).toHaveValue('K');
+  expect(await mapAnnouncements(page)).toEqual([]);
   expect(await originalAction.evaluate(node => node === document.activeElement)).toBe(true);
   const outside = await snapshot(page);
   expect(outside.last).toBe(summit);
@@ -293,6 +345,8 @@ test('a same-quest resume label survives stale saves and an outside-grade unfini
   await button(quest, 'Next challenge').tap();
   await expect.poll(async () => (await lastStorageSave(page))?.sessions['k-count']?.index).toBe(1);
   await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Resume quest', 1);
+  await expectMapAccessibilityTree(page, 'Resume quest Counting the Meadow');
+  await expect.poll(() => mapAnnouncements(page)).toEqual(['Counting the Meadow. Resume quest.']);
   const both = await snapshot(page);
   expect(both.last).toBe('k-count');
   expect(both.sessions['k-count']).toMatchObject({ step: 2, index: 1, solved: false });
@@ -302,6 +356,7 @@ test('a same-quest resume label survives stale saves and an outside-grade unfini
     await button(stale, panel).press('Enter');
     await expect.poll(async () => (await lastStorageSave(page))?.sessions['g12-integral']?.step).toBe(step);
     await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Resume quest', 1);
+    expect(await mapAnnouncements(page)).toEqual(['Counting the Meadow. Resume quest.']);
     expect(await originalAction.evaluate(node => node === document.activeElement)).toBe(true);
     expect(await scroll(page)).toEqual(originalScroll);
     await expect(xp(page)).toHaveText('0 XP');
@@ -311,9 +366,87 @@ test('a same-quest resume label survives stale saves and an outside-grade unfini
     expect(updated.sessions[summit]).toEqual(both.sessions[summit]);
     expect(updated.complete).toEqual({});
   }
+  await page.bringToFront();
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  expect(await mapAnnouncements(page)).toEqual(['Counting the Meadow. Resume quest.']);
+  await expect(action(page)).toBeFocused();
   await expect(grade(page)).toHaveValue('K');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#lesson\/k-count$/);
   await expect(page.getByRole('heading', { name: /You count five pebbles/ })).toBeVisible();
   await expect(xp(page)).toHaveText('0 XP');
 });
+
+for (const input of ['keyboard', 'touch']) {
+  test('the focused map names and announces the new unfinished quest by ' + input, async ({ page, context }) => {
+    const touch = input === 'touch';
+    const summitTab = await context.newPage();
+    await startSummitTransfer(summitTab, touch);
+    await speed(summitTab).fill('9');
+    const summitDraft = await speed(summitTab).elementHandle();
+    await page.goto('/#map');
+    await expectRecommendation(page, summitTitle, summit, 'Resume quest', 6);
+    await watchMapProgress(page);
+    await watchMapAnnouncements(page);
+    await action(page).focus();
+    await expectMapAccessibilityTree(page, 'Resume quest ' + summitTitle);
+    const originalAction = await action(page).elementHandle();
+    const originalScroll = await scroll(page);
+    const reservoirTab = await context.newPage();
+    await startTransfer(reservoirTab, { id: reservoir, title: reservoirTitle, answer: liters(reservoirTab), guided: '-1' }, touch);
+    await liters(reservoirTab).fill('0');
+    const reservoirDraft = await liters(reservoirTab).elementHandle();
+    await expect.poll(async () => (await lastStorageSave(page))?.sessions[reservoir]?.step).toBe(2);
+    await page.bringToFront();
+
+    await expectRecommendation(page, reservoirTitle, reservoir, 'Resume quest', 6);
+    await expectMapAccessibilityTree(page, 'Resume quest ' + reservoirTitle);
+    await expect.poll(() => mapAnnouncements(page)).toEqual([reservoirTitle + '. Resume quest.']);
+    expect(await originalAction.evaluate(node => node === document.activeElement)).toBe(true);
+    expect(await scroll(page)).toEqual(originalScroll);
+    await expect(xp(page)).toHaveText('0 XP');
+    await expect(grade(page)).toHaveValue('all');
+    await expect(page).toHaveURL(/#map$/);
+    const unfinished = await snapshot(page);
+    expect(unfinished.last).toBe(reservoir);
+    expect(unfinished.sessions[summit]).toMatchObject({ step: 2 });
+    expect(unfinished.sessions[reservoir]).toMatchObject({ step: 2 });
+    expect(unfinished.complete).toEqual({});
+
+    if (touch) await action(page).tap();
+    else await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#lesson\/g12-integral$/);
+    await expect(page.getByRole('heading', { name: 'Transfer problem 1' })).toBeVisible();
+    expect((await snapshot(page)).sessions).toEqual(unfinished.sessions);
+    expect(await summitDraft.evaluate(node => node === document.activeElement && node.value === '9')).toBe(true);
+    expect(await reservoirDraft.evaluate(node => node === document.activeElement && node.value === '0')).toBe(true);
+
+    await page.goBack();
+    await expectRecommendation(page, reservoirTitle, reservoir, 'Resume quest', 6);
+    await watchMapAnnouncements(page);
+    await action(page).focus();
+    const beforeAward = await action(page).elementHandle();
+    await activate(touch ? button(reservoirTab, 'Check answer') : liters(reservoirTab), touch);
+    await expect(reservoirTab.getByText('Independently demonstrated', { exact: true })).toBeVisible();
+    await expect(xp(reservoirTab)).toHaveText('50 XP');
+    await expect(xp(page)).toHaveText('50 XP');
+    await expectRecommendation(page, 'Counting the Meadow', 'k-count', 'Begin quest', 1);
+    await expectMapAccessibilityTree(page, 'Begin quest Counting the Meadow');
+    await expect.poll(() => mapAnnouncements(page)).toEqual(['Counting the Meadow. Begin quest.']);
+    await expect(page.locator('#notice')).toBeEmpty();
+    expect(await beforeAward.evaluate(node => node === document.activeElement)).toBe(true);
+    expect(await summitDraft.evaluate(node => node === document.activeElement && node.value === '9')).toBe(true);
+    const finished = await snapshot(page);
+    expect(Object.keys(finished.complete)).toEqual([reservoir]);
+    expect(finished.sessions[summit]).toEqual(unfinished.sessions[summit]);
+    expect(finished.sessions[reservoir]).toEqual({ ...unfinished.sessions[reservoir], finished: true, reward: 50 });
+    if (touch) await action(page).tap();
+    else await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#lesson\/k-count$/);
+    await expect(xp(page)).toHaveText('50 XP');
+    expect((await snapshot(page)).complete).toEqual(finished.complete);
+  });
+}

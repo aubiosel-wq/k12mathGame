@@ -289,9 +289,10 @@
   function nextCard(recommendation) {
     if (!recommendation) return '';
     const { lesson, action } = recommendation;
-    return '<section class="next-card"><div class="next-emblem">' + icon('flag', 27) + '</div><div class="next-body"><div class="tinycap">Your next quest</div><h3>' + esc(lesson.title) + '</h3>' +
+    return '<section class="next-card"><div class="next-emblem">' + icon('flag', 27) + '</div><div class="next-body"><div class="tinycap">Your next quest</div><h3 id="map-quest-title">' + esc(lesson.title) + '</h3>' +
       '<div class="next-small"><span data-next-quest="realm">' + esc(getRealm(lesson).name) + '</span><span class="dotsep">·</span><span data-next-quest="grade">' + gradeName(lesson.grade) + '</span></div></div>' +
-      '<button class="btn" data-lesson="' + esc(lesson.id) + '">' + icon('play', 14) + '<span data-next-quest="action">' + action + '</span></button></section>';
+      '<button class="btn" data-lesson="' + esc(lesson.id) + '" aria-labelledby="map-quest-action map-quest-title">' + icon('play', 14) + '<span id="map-quest-action">' + action + '</span></button></section>' +
+      '<div id="map-recommendation-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>';
   }
   function refreshMapRecommendation(progress) {
     const recommendation = mapRecommendation(progress);
@@ -299,14 +300,14 @@
     if (!card || !recommendation) return;
     const { lesson, action } = recommendation;
     const button = $('button[data-lesson]', card);
-    const label = $('[data-next-quest="action"]', card);
+    const label = $('#map-quest-action', card);
     const questChanged = button.dataset.lesson !== lesson.id;
     const actionChanged = label.textContent !== action;
     if (!questChanged && !actionChanged) return;
 
     const scroll = [window.scrollX, window.scrollY];
     if (questChanged) {
-      $('h3', card).textContent = lesson.title;
+      $('#map-quest-title', card).textContent = lesson.title;
       $('[data-next-quest="realm"]', card).textContent = getRealm(lesson).name;
       $('[data-next-quest="grade"]', card).textContent = gradeName(lesson.grade);
       button.dataset.lesson = lesson.id;
@@ -321,6 +322,7 @@
       marker?.setAttribute('aria-current', 'true');
     }
     if (window.scrollX !== scroll[0] || window.scrollY !== scroll[1]) window.scrollTo(...scroll);
+    $('#map-recommendation-status').textContent = lesson.title + '. ' + action + '.';
   }
   function realmCard(r, i) {
     const all = inRealm(i + 1), list = all.filter(gradeFilter);
