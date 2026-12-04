@@ -70,6 +70,16 @@
       .mlm-expedition-transfer-fields .mlm-expedition-field-error{margin:.25rem 0 0;font-size:.85rem;color:#863725}
       .mlm-expedition-transfer-feedback:not(:empty){padding:.6rem;border-radius:6px;background:#e5edd7}
       .mlm-expedition-solution{margin-top:.65rem}
+      .mlm-normal .mlm-controls{margin:.75rem 0 1rem;gap:.75rem}
+      .mlm-normal .mlm-options{margin:0;min-width:0}
+      .mlm-normal .mlm-switch button{min-height:44px}
+      .mlm-normal .mlm-svg{height:auto;max-width:520px}
+      .mlm-normal-comparison{margin:.65rem 0 0;font-weight:620;text-align:center}
+      .mlm-normal-readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.65rem;margin-top:.75rem}
+      .mlm-normal-reading{min-width:0;padding:.75rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
+      .mlm-normal-reading h3{margin:0 0 .35rem;font-size:1.1rem}
+      .mlm-normal-reading p{margin:.3rem 0 0}
+      .mlm-normal-reading .mlm-normal-z{font-size:1rem;font-variant-numeric:tabular-nums}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -531,7 +541,6 @@
         return base+path(`M108 ${oy-n*unit}H252`,colors.gold,2)+(n<=5?circle(180+crossing,oy-n*unit,4,colors.ink)+circle(180-crossing,oy-n*unit,4,colors.ink):'');
       }
       case 'g9-factoring': return grid(n+2,n+3);
-      case 'g12-normal': return numberLine(0,(n-50)/5);
     }
     const points=rows.map(r=>[typeValue(r.input),typeValue(r.output)]);
     if(points.every(pair=>pair.every(Number.isFinite))) {
@@ -806,6 +815,113 @@
     chooseScenario(0);
   }
 
+  const observatoryInstruments = [
+    { name:'Instrument A', mean:50, sd:5, choices:[40,50,55,60] },
+    { name:'Instrument B', mean:80, sd:4, choices:[72,76,80,84,88] }
+  ];
+  const signedZ = z => z===0 ? '0' : (z<0?'−':'+')+Math.abs(z);
+
+  function observatoryReading(rawValues,band) {
+    return {
+      band, endpoints:[-band,band], coverage:[68,95,99.7][band-1],
+      readings:observatoryInstruments.map(({name,mean,sd},i)=>({
+        name, mean, sd, raw:rawValues[i], z:(rawValues[i]-mean)/sd,
+        interval:[mean-band*sd,mean+band*sd]
+      }))
+    };
+  }
+  window.ObservatoryCalibration = { read:observatoryReading };
+
+  function observatoryComparison([a,b]) {
+    const aDistance=Math.abs(a.z), bDistance=Math.abs(b.z);
+    if (a.z===b.z) return `Both readings share z = ${signedZ(a.z)} and are equally far from their means.`;
+    if (aDistance===bDistance) return 'Both readings are equally far from their means, on opposite sides of zero.';
+    const [farther,nearer]=aDistance>bDistance?[a,b]:[b,a];
+    return `In this normal model, ${farther.name} is farther from its mean. It is ${plural(Math.abs(farther.z),'standard deviation')} away, compared with ${Math.abs(nearer.z)} for ${nearer.name}.`;
+  }
+
+  function observatoryGraph({readings,endpoints,coverage}) {
+    const axisY=132, xAt=z=>180+36*z, yAt=z=>compact(axisY-104*Math.exp(-z*z/2));
+    const curve=(lo,hi)=>Array.from({length:(hi-lo)*16+1},(_,i)=>{
+      const z=lo+i/16;
+      return xAt(z)+' '+yAt(z);
+    }).join('L');
+    const [lo,hi]=endpoints;
+    let art=path(`M${xAt(lo)} ${axisY}L${curve(lo,hi)}L${xAt(hi)} ${axisY}Z`,'none',0,'#acbc94',
+      `data-normal-band="" data-lo="${lo}" data-hi="${hi}"`);
+    for (const z of endpoints) {
+      art+=path(`M${xAt(z)} ${yAt(z)}V${axisY}`,colors.green,1.5,'none','stroke-dasharray="4 3"');
+    }
+    art+=path(`M${xAt(0)} ${yAt(0)}V${axisY}`,colors.green,1.3,'none','stroke-dasharray="3 3" data-z-zero=""');
+    art+=path('M'+curve(-4,4),colors.ink,2.5);
+    art+=path(`M${xAt(-4)} ${axisY}H${xAt(4)}`,colors.ink,1.7,'none','data-z-axis=""');
+    for (let z=-4;z<=4;z++) {
+      art+=path(`M${xAt(z)} ${axisY}v5`,colors.ink,1.2)+label(xAt(z),148,signedZ(z),13);
+    }
+    art+=label(180,168,'z (standard deviations)',13);
+    const [a,b]=readings;
+    art+=`<g data-instrument="B" data-z="${b.z}" transform="translate(${xAt(b.z)} ${yAt(b.z)})">${path('M0 -8L8 0L0 8L-8 0Z','#8b4526',2,'#fff8dc')}${label(15,-12,'B',14,'#793c25')}</g>`;
+    art+=`<g data-instrument="A" data-z="${a.z}" transform="translate(${xAt(a.z)} ${yAt(a.z)})">${circle(0,0,4.7,'#245666','#fff8dc')}${label(-15,-12,'A',14,'#224b56')}</g>`;
+    const marks=readings.map(reading=>`${reading.name} reading ${reading.raw} has z = ${signedZ(reading.z)}.`).join(' ');
+    return illustration(art,`Standard normal bell curve on a fixed z-axis from −4 to +4. ${marks} Shaded band from z = ${signedZ(lo)} to z = ${signedZ(hi)} contains about ${coverage}% of readings in this model.`);
+  }
+
+  function observatoryView(root,controls,display) {
+    root.classList.add('mlm-normal');
+    root.setAttribute('aria-label','Observatory normal model');
+    const stage=root.querySelector('.mlm-stage');
+    stage.before(controls);
+    stage.querySelector('[aria-live]').insertAdjacentHTML('beforeend','<p class="mlm-normal-comparison"></p>');
+    stage.insertAdjacentHTML('beforeend','<p class="mlm-cue">A is a circle. B is a diamond.</p>');
+    const comparison=stage.querySelector('.mlm-normal-comparison');
+    const readings=document.createElement('div');
+    readings.className='mlm-normal-readings';
+    root.append(readings);
+    const raw=observatoryInstruments.map(instrument=>instrument.mean);
+    let band=1;
+
+    function choose(labelText,values,selected,name,update,playback=false) {
+      const group=document.createElement('fieldset');
+      group.className='mlm-options';
+      group.innerHTML=`<legend>${escape(labelText)}</legend><div class="mlm-switch">${values.map(value=>
+        `<button type="button" aria-pressed="${value===selected}">${escape(name(value))}</button>`).join('')}</div>`;
+      const buttons=[...group.querySelectorAll('button')];
+      const show=index=>{
+        buttons.forEach((option,i)=>option.setAttribute('aria-pressed',String(i===index)));
+        update(values[index]);
+        draw();
+      };
+      const select=playback ? stepPlayback(root,group.querySelector('.mlm-switch'),values.length,show) : show;
+      buttons.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
+      controls.append(group);
+    }
+
+    function draw() {
+      const result=observatoryReading(raw,band);
+      const [lo,hi]=result.endpoints;
+      const [a,b]=result.readings;
+      display(observatoryGraph(result),`About ${result.coverage}% within ${plural(band,'standard deviation')}`,
+        `A is at z = ${signedZ(a.z)} and B is at z = ${signedZ(b.z)}. In this approximately normal model, the shaded band spans z = ${signedZ(lo)} to ${signedZ(hi)}.`,false);
+      const relation=observatoryComparison(result.readings);
+      if (comparison.textContent!==relation) comparison.textContent=relation;
+      readings.innerHTML=result.readings.map(({name,raw,mean,sd,z,interval})=>{
+        const distance=z===0 ? 'At its mean.' : `${plural(Math.abs(z),'standard deviation')} ${z<0?'below':'above'} its mean.`;
+        return `<section class="mlm-normal-reading" aria-label="${escape(name)} readout">
+          <h3>${escape(name)}</h3>
+          <p>Reading <strong>${raw}</strong> · Mean ${mean} · SD ${sd}</p>
+          <p class="mlm-normal-z"><strong>z = (${raw} − ${mean}) / ${sd} = ${signedZ(z)}</strong></p>
+          <p>${distance}</p>
+          <p>Raw interval <strong>[${interval.join(', ')}]</strong></p>
+        </section>`;
+      }).join('');
+    }
+    observatoryInstruments.forEach((instrument,i)=>{
+      choose(instrument.name+' readings',instrument.choices,raw[i],String,value=>{raw[i]=value;},i===0);
+    });
+    choose('Standard deviation band',[1,2,3],band,value=>plural(value,'standard deviation'),value=>{band=value;});
+    draw();
+  }
+
   function range(controls,name,value,min,max,step,changed,show=String) {
     const holder=document.createElement('label');
     holder.className='mlm-control';
@@ -974,6 +1090,7 @@
       }
     }
     if(lesson.model.type==='expedition-optimization') expeditionView(root,controls,display);
+    else if(lesson.model.type==='observatory-normal') observatoryView(root,controls,display);
     else if(lesson.model.activity?.rows?.length) activityView(lesson,root,controls,display);
     else primaryView(lesson,root,controls,display);
   };
