@@ -60,6 +60,14 @@
       .mlm-expedition-comparison thead th{background:#e5edd7}
       .mlm-expedition-comparison .mlm-expedition-best{background:#d9e7ca;font-weight:700}
       .mlm-expedition-comparison [role=status]:empty{margin:0}
+      .mlm-expedition-transfer{box-sizing:border-box}
+      .mlm-expedition-transfer summary{cursor:pointer;font-weight:700;padding:.35rem 0}
+      .mlm-expedition-transfer>summary{font:700 1.15rem var(--serif,Georgia,serif)}
+      .mlm-expedition-transfer-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.6rem;margin:.8rem 0}
+      .mlm-expedition-transfer-fields label{display:grid;gap:.25rem;min-width:0;font-weight:650}
+      .mlm-expedition-transfer-fields input{width:100%;min-width:0;min-height:44px;padding:.45rem .6rem;border:1px solid #81967e;border-radius:6px;background:#fffdf5;color:inherit;font:inherit;font-size:1rem}
+      .mlm-expedition-transfer-feedback:not(:empty){padding:.6rem;border-radius:6px;background:#e5edd7}
+      .mlm-expedition-solution{margin-top:.65rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -283,6 +291,9 @@
     return match ? Number(match[1]) : NaN;
   }
 
+  const expeditionKitLimit = {
+    label: 'Kit limit', coefficients: [1, 1], capacity: 6, unit: 'kit', story: 'There is room for at most 6 kits in all.'
+  };
   const expeditionWeight = {
     label: 'Weight limit', coefficients: [2, 1], capacity: 8, unit: 'weight unit',
     story: 'Water kits weigh 2 units each and food kits weigh 1. The crew can carry up to 8 weight units.'
@@ -291,10 +302,7 @@
     {
       name: 'Packing limits',
       objective: [3, 2],
-      limits: [
-        { label: 'Kit limit', coefficients: [1, 1], capacity: 6, unit: 'kit', story: 'There is room for at most 6 kits in all.' },
-        expeditionWeight
-      ]
+      limits: [expeditionKitLimit, expeditionWeight]
     },
     {
       name: 'Tied vertices',
@@ -320,8 +328,7 @@
   const pointName = ([x,y]) => `(${compact(x)}, ${compact(y)})`;
   const linearTerms = ([a,b]) => `${a===1?'':a}x + ${b===1?'':b}y`;
 
-  function expeditionReading(scenarioIndex,reward) {
-    const scenario = expeditionScenarios[scenarioIndex];
+  function expeditionReading(scenario,reward) {
     const { limits, objective } = scenario;
     const [first, second] = limits;
     const [a,b] = first.coefficients, [c,d] = second.coefficients;
@@ -357,7 +364,53 @@
       equation: linearTerms(objective) + ' = ' + reward
     };
   }
-  window.ExpeditionOptimization = { read: expeditionReading };
+  const transferReading = expeditionReading({
+    objective: [5, 3],
+    limits: [
+      expeditionKitLimit,
+      { label: 'Weight limit', coefficients: [4, 2], capacity: 17, unit: 'weight unit', story: 'Water kits weigh 4 units each and food kits weigh 2. The crew can carry up to 17 weight units.' }
+    ]
+  },0);
+
+  function assessExpeditionTransfer(water,food,reward) {
+    const entries = [water,food,reward].map(value=>String(value ?? '').trim().replace('−','-'));
+    const values = entries.map(value=>/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)?Number(value):NaN);
+    if (!values.every(Number.isFinite)) {
+      return { kind:'invalid', feedback:'Enter a valid number for water kits, food kits, and reward points.' };
+    }
+    const [x,y,reported] = values;
+    const hasFraction = value => /\.\d*[1-9]/.test(value);
+    if (x<0 || y<0 || entries.slice(0,2).some(hasFraction)) {
+      return { kind:'whole-kits', feedback:'Use nonnegative whole numbers for both kit counts. Fractional quantities belong to the continuous model.' };
+    }
+    const plan = [x,y];
+    const { limits, objective } = transferReading.scenario;
+    const used = limits.map(limit=>dot(limit.coefficients,plan));
+    const violations = limits.filter((limit,i)=>used[i]>limit.capacity);
+    if (violations.length) {
+      const reasons = violations.map(limit=>
+        `The ${limit.label.toLowerCase()} is ${plural(limit.capacity,limit.unit)}. This plan uses ${plural(dot(limit.coefficients,plan),limit.unit)}.`);
+      return { kind:'infeasible', feedback:reasons.join(' ') };
+    }
+    const earned = dot(objective,plan);
+    const best = earned===transferReading.wholeMaximum;
+    const [a,b] = objective;
+    const calculation = `${a} × ${x} + ${b} × ${y} = ${earned}`;
+    if (reported!==earned || hasFraction(entries[2])) {
+      const result = best ? 'is the best whole-kit plan' : 'fits both limits';
+      return { kind:'reward', feedback:`${pointName(plan)} ${result}. Its reward is ${calculation} points. Check your reward entry.` };
+    }
+    if (!best) {
+      return { kind:'suboptimal', feedback:`${pointName(plan)} fits both limits and earns ${earned} points. A feasible whole-kit plan earns more. Compare the best reward for different whole water-kit counts.` };
+    }
+    return { kind:'correct', feedback:`Correct. ${pointName(plan)} uses ${plural(used[0],'kit')} and ${plural(used[1],'weight unit')}, and earns ${calculation} points. It is the unique best whole-kit plan.` };
+  }
+
+  window.ExpeditionOptimization = {
+    read:(scenarioIndex,reward)=>expeditionReading(expeditionScenarios[scenarioIndex],reward),
+    transfer:transferReading,
+    assessTransfer:assessExpeditionTransfer
+  };
 
   function expeditionContact(reading) {
     const { reward, maximum, contacts, wholeMaximum, wholeOptima } = reading;
@@ -529,8 +582,21 @@
     draw(false);
   }
 
+  function expeditionLimits(limits) {
+    return '<ul>'+limits.map(limit=>
+      `<li><strong>${escape(limit.label)} ${linearTerms(limit.coefficients)} ≤ ${limit.capacity}</strong>. ${escape(limit.story)}</li>`).join('')+'</ul><p>Both kit counts are nonnegative. x ≥ 0 and y ≥ 0.</p>';
+  }
+
+  function expeditionTable({wholeRows,wholeMaximum}) {
+    return `<table>
+      <caption>Largest feasible y for each whole x</caption>
+      <thead><tr><th scope="col">Water kits x</th><th scope="col">Food kits y</th><th scope="col">Reward</th></tr></thead>
+      <tbody>${wholeRows.map(row=>`<tr${row.reward===wholeMaximum?' class="mlm-expedition-best"':''}><th scope="row">${row.x}</th><td>${row.maxY}</td><td>${row.reward}</td></tr>`).join('')}</tbody>
+    </table>`;
+  }
+
   function expeditionComparison(container,reading) {
-    const { scenario, vertices, rewards, maximum, wholeMaximum, wholeRows, wholeOptima } = reading;
+    const { scenario, vertices, rewards, maximum, wholeMaximum, wholeOptima } = reading;
     container.hidden = !scenario.continuousBound;
     if (container.hidden) {
       container.replaceChildren();
@@ -548,11 +614,7 @@
       <p>${escape(scenario.continuousBound)}</p>
       <p><strong>Whole-kit maximum ${wholeMaximum} points</strong> at ${pointName(bestPlan)}.</p>
       <p>${escape(scenario.wholeKitBound)}</p>
-      <table>
-        <caption>Largest feasible y for each whole x</caption>
-        <thead><tr><th scope="col">Water kits x</th><th scope="col">Food kits y</th><th scope="col">Reward</th></tr></thead>
-        <tbody>${wholeRows.map(row=>`<tr${row.reward===wholeMaximum?' class="mlm-expedition-best"':''}><th scope="row">${row.x}</th><td>${row.maxY}</td><td>${row.reward}</td></tr>`).join('')}</tbody>
-      </table>
+      ${expeditionTable(reading)}
       <p>The gap is <strong>${maximum} − ${wholeMaximum} = ${maximum-wholeMaximum} points</strong>.</p>
       <p>Rounding ${maximum} up to ${Math.ceil(maximum)} moves the reward line beyond the feasible region.</p>
       <fieldset class="mlm-options">
@@ -571,6 +633,54 @@
       buttons.forEach((choice,j)=>choice.setAttribute('aria-pressed',String(i===j)));
       status.textContent=feedback[i];
     }));
+  }
+
+  function expeditionTransferView(root) {
+    const { scenario, vertices, rewards, maximum, wholeMaximum, wholeOptima } = transferReading;
+    const [kitLimit,weightLimit] = scenario.limits;
+    const contact = vertices[rewards.indexOf(maximum)];
+    const objective = linearTerms(scenario.objective);
+    const transfer = document.createElement('details');
+    transfer.className = 'mlm mlm-expedition-comparison mlm-expedition-transfer';
+    transfer.innerHTML = `
+      <summary>Fresh packing problem</summary>
+      <p>Find the feasible whole-kit plan that earns the most points. Enter your water kits, food kits, and reward.</p>
+      <div class="mlm-expedition-limits">${expeditionLimits(scenario.limits)}</div>
+      <p><strong>Reward ${objective}</strong></p>
+      <form aria-label="Fresh packing problem">
+        <div class="mlm-expedition-transfer-fields">
+          <label>Water kits (x)<input name="water" inputmode="decimal" autocomplete="off"></label>
+          <label>Food kits (y)<input name="food" inputmode="decimal" autocomplete="off"></label>
+          <label>Reward points<input name="reward" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <button type="submit" class="mlm-action">Check packing plan</button>
+        <p class="mlm-expedition-transfer-feedback" role="status" aria-atomic="true" tabindex="-1"></p>
+      </form>
+      <details class="mlm-expedition-solution">
+        <summary>Show worked solution</summary>
+        <div></div>
+      </details>`;
+    const form = transfer.querySelector('form');
+    const feedback = form.querySelector('[role=status]');
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const fields = new FormData(form);
+      const result = assessExpeditionTransfer(fields.get('water'),fields.get('food'),fields.get('reward'));
+      feedback.textContent = result.feedback;
+      feedback.focus();
+    });
+    const solution = transfer.querySelector('.mlm-expedition-solution');
+    solution.addEventListener('toggle',()=>{
+      const body = solution.lastElementChild;
+      if (!solution.open || body.hasChildNodes()) return;
+      body.innerHTML = `
+        <p><strong>Continuous maximum ${maximum} points</strong> at ${pointName(contact)}.</p>
+        <p>Add ${linearTerms(kitLimit.coefficients)} ≤ ${kitLimit.capacity} and ${linearTerms(weightLimit.coefficients)} ≤ ${weightLimit.capacity} to get ${objective} ≤ ${maximum}. At ${pointName(contact)}, the crew has ${plural(kitLimit.capacity,kitLimit.unit)} weighing ${plural(weightLimit.capacity,weightLimit.unit)}. Both limits are tight.</p>
+        <p>For each whole x, take the largest feasible y. Another food kit adds 3 points. Five water kits alone weigh 20 units, above the 17-unit weight limit.</p>
+        ${expeditionTable(transferReading)}
+        <p><strong>Whole-kit maximum ${wholeMaximum} points</strong> at ${pointName(wholeOptima[0])}. The gap is ${maximum} − ${wholeMaximum} = ${plural(maximum-wholeMaximum,'point')}. The continuous reward is a whole number even though the kit counts are fractional.</p>`;
+    });
+    root.after(transfer);
   }
 
   function expeditionView(root,controls,display) {
@@ -602,12 +712,13 @@
     comparison.className='mlm-expedition-comparison';
     comparison.setAttribute('aria-label','Compare the two optima');
     root.append(comparison);
+    expeditionTransferView(root);
 
     function setText(node,text) {
       if(node.textContent!==text) node.textContent=text;
     }
     function draw() {
-      const result=expeditionReading(scenario,reward);
+      const result=expeditionReading(expeditionScenarios[scenario],reward);
       const detail=expeditionContact(result);
       display(expeditionGraph(result,selected,detail),result.equation,detail,false);
       let explanation='';
@@ -637,13 +748,13 @@
     function chooseScenario(index) {
       scenario=index;
       scenarios.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===scenario)));
-      const { limits: constraints, rewardStep=1 }=expeditionScenarios[scenario];
-      limits.innerHTML='<ul>'+constraints.map(limit=>
-        `<li><strong>${escape(limit.label)} ${linearTerms(limit.coefficients)} ≤ ${limit.capacity}</strong>. ${escape(limit.story)}</li>`).join('')+'</ul><p>Both kit counts are nonnegative. x ≥ 0 and y ≥ 0.</p>';
+      const definition=expeditionScenarios[scenario];
+      const { limits: constraints, rewardStep=1 }=definition;
+      limits.innerHTML=expeditionLimits(constraints);
       objective.input.step=rewardStep;
       objective.set(Math.round(reward/rewardStep)*rewardStep,false);
       reward=Number(objective.input.value);
-      expeditionComparison(comparison,expeditionReading(scenario,reward));
+      expeditionComparison(comparison,expeditionReading(definition,reward));
       select(0);
     }
     scenarios.forEach((button,i)=>button.addEventListener('click',()=>chooseScenario(i)));

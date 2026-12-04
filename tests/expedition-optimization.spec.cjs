@@ -12,7 +12,7 @@ const xp = page => page.getByRole('group', { name: 'Experience earned' });
 const snapshot = page => page.evaluate(playerKey => JSON.parse(localStorage.getItem(playerKey)), key);
 
 async function tabTo(page, control) {
-  for (let i = 0; i < 28 && !(await control.evaluate(node => document.activeElement === node)); i++) {
+  for (let i = 0; i < 40 && !(await control.evaluate(node => document.activeElement === node)); i++) {
     await page.keyboard.press('Tab');
   }
   await expect(control).toBeFocused();
@@ -252,3 +252,106 @@ test('a save made on the second Challenge before the whole-kit update resumes th
   expect(player.complete['k-count']).toBe(1710000000000);
   expect(player.sessions[id]).toMatchObject({ finished: true, reward: 50 });
 });
+
+for (const input of ['keyboard', 'touch']) {
+  test('fresh packing gives specific feedback and keeps Challenge credit by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    const questionTwo = page.getByRole('heading', { name: /At feasible corners/ });
+    if (touch) {
+      await page.addInitScript(({ key, id }) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+          sessions: { [id]: { step: 2, approach: 0, index: 1, solved: false } }
+        }));
+      }, { key, id });
+    }
+    await page.goto('/#lesson/' + id);
+    if (touch) await expect(questionTwo).toBeVisible();
+    await activate(page, button(page, 'Explore'), touch);
+    await activate(page, button(page, 'Whole-kit comparison'), touch);
+    const beforePractice = await snapshot(page);
+    const transfer = page.locator('.mlm-expedition-transfer');
+    const open = transfer.locator(':scope > summary');
+    const form = transfer.getByRole('form', { name: 'Fresh packing problem' });
+    const solution = transfer.locator('.mlm-expedition-solution');
+    await activate(page, open, touch);
+    await expect(form).toBeVisible();
+    await expect(transfer.getByText('Kit limit x + y ≤ 6', { exact: true })).toBeVisible();
+    await expect(transfer.getByText('Weight limit 4x + 2y ≤ 17', { exact: true })).toBeVisible();
+    await expect(transfer.getByText('Reward 5x + 3y', { exact: true })).toBeVisible();
+    await expect(solution.locator(':scope > div')).toBeEmpty();
+    await expect(transfer.getByRole('table')).toHaveCount(0);
+    expect(await snapshot(page)).toEqual(beforePractice);
+    const fields = ['Water kits (x)', 'Food kits (y)', 'Reward points'].map(name => form.getByRole('textbox', { name, exact: true }));
+    const submit = form.getByRole('button', { name: 'Check packing plan' });
+    const feedback = form.getByRole('status');
+    await activate(page, submit, touch);
+    await expect(feedback).toHaveText('Enter a valid number for water kits, food kits, and reward points.');
+    const enter = async values => {
+      for (const [i, field] of fields.entries()) {
+        if (touch) {
+          await field.tap();
+          await field.fill(values[i]);
+        } else {
+          await tabTo(page, field);
+          expect(await field.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle !== 'none')).toBe(true);
+          await page.keyboard.press('ControlOrMeta+a');
+          await page.keyboard.type(values[i]);
+        }
+      }
+      await activate(page, submit, touch);
+      await expect(feedback).toBeFocused();
+      for (const [i, field] of fields.entries()) await expect(field).toHaveValue(values[i]);
+    };
+    for (const [values, message] of [
+      [['bad', '4', '22'], /Enter a valid number/],
+      [['2.5', '3.5', '23'], /Use nonnegative whole numbers for both kit counts/],
+      [['3', '3', '24'], /The weight limit is 17 weight units. This plan uses 18 weight units/],
+      [['2', '3', '19'], /\(2, 3\) fits both limits and earns 19 points. A feasible whole-kit plan earns more/],
+      [['2', '4', '23'], /\(2, 4\) is the best whole-kit plan. Its reward is 5 × 2 \+ 3 × 4 = 22 points/],
+      [['2', '4', '22'], /Correct. \(2, 4\) uses 6 kits and 16 weight units.*22 points. It is the unique best whole-kit plan/],
+    ]) {
+      await enter(values);
+      await expect(feedback).toHaveText(message);
+      await expect(solution.locator(':scope > div')).toBeEmpty();
+    }
+    await activate(page, solution.getByText('Show worked solution', { exact: true }), touch);
+    await expect(solution).toContainText('Continuous maximum 23 points at (2.5, 3.5)');
+    await expect(solution).toContainText('Add x + y ≤ 6 and 4x + 2y ≤ 17 to get 5x + 3y ≤ 23');
+    await expect(solution).toContainText('Both limits are tight');
+    await expect(solution).toContainText('Five water kits alone weigh 20 units');
+    await expect(solution).toContainText('Whole-kit maximum 22 points at (2, 4). The gap is 23 − 22 = 1 point');
+    const rows = await solution.getByRole('table').locator('tbody tr')
+      .evaluateAll(nodes => nodes.map(row => [...row.cells].map(cell => Number(cell.textContent))));
+    expect(rows).toEqual([[0, 6, 18], [1, 5, 20], [2, 4, 22], [3, 2, 21], [4, 0, 20]]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await activate(page, button(page, 'Tied vertices'), touch);
+    await expect(graph(page)).toHaveAccessibleName(/2x \+ 3y = 12\. The line lies along the optimal edge/);
+    await expect(fields[2]).toHaveValue('22');
+    expect(await snapshot(page)).toEqual(beforePractice);
+    if (touch) {
+      await activate(page, button(page, 'Start challenge'), touch);
+      await expect(questionTwo).toBeVisible();
+    } else {
+      await answerFirst(page, touch, true);
+    }
+    await finishChallenge(page, touch);
+    await expect(page.getByText('+50 XP earned', { exact: true })).toBeVisible();
+    await expect(xp(page)).toHaveText('50 XP');
+
+    await page.goto('/#journal');
+    await page.getByRole('searchbox', { name: 'Search quests' }).fill('Stock the Expedition');
+    await activate(page, page.getByRole('button', { name: /Stock the Expedition.*Completed/ }), touch);
+    await activate(page, button(page, 'Explore'), touch);
+    const completed = await snapshot(page);
+    await activate(page, open, touch);
+    await enter(['2', '4', '22']);
+    await expect(feedback).toContainText('Correct.');
+    expect(await snapshot(page)).toEqual(completed);
+    await answerFirst(page, touch, true);
+    await finishChallenge(page, touch);
+    await expect(page.getByText('Practice complete', { exact: true })).toBeVisible();
+    await expect(xp(page)).toHaveText('50 XP');
+    expect((await snapshot(page)).complete).toEqual(completed.complete);
+  });
+}

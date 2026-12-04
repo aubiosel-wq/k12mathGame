@@ -93,3 +93,47 @@ test('contacts stay feasible and on the reward line throughout the objective con
     }
   }
 });
+
+test('the fresh packing case has a whole-number continuous reward that requires fractional kits', () => {
+  const result = snapshot(model.transfer);
+  const { limits, objective } = result.scenario;
+  assert.deepEqual(limits.map(limit => [limit.coefficients, limit.capacity]), [[[1, 1], 6], [[4, 2], 17]]);
+  assert.deepEqual(limits[0].coefficients.map((value, i) => value + limits[1].coefficients[i]), objective);
+  const contact = result.vertices[result.rewards.indexOf(result.maximum)];
+  assert.deepEqual(contact, [2.5, 3.5]);
+  assert.deepEqual(limits.map(limit => dot(limit.coefficients, contact)), [6, 17]);
+  assert.equal(result.maximum, 23);
+  assert.deepEqual(result.wholeRows.map(row => [row.x, row.maxY, row.reward]), [
+    [0, 6, 18], [1, 5, 20], [2, 4, 22], [3, 2, 21], [4, 0, 20],
+  ]);
+  assert.ok(dot(limits[1].coefficients, [5, 0]) > limits[1].capacity);
+  assert.deepEqual(result.wholeOptima, [[2, 4]]);
+  assert.equal(result.wholeMaximum, 22);
+  assert.equal(result.maximum - result.wholeMaximum, 1);
+});
+
+test('fresh packing feedback distinguishes individual errors and accepts a whole-kit optimum only at its own reward', () => {
+  const assess = (x, y, reward) => snapshot(model.assessTransfer(x, y, reward));
+  const fractional = assess('2.5', '3.5', '23');
+  assert.equal(fractional.kind, 'whole-kits');
+  assert.match(fractional.feedback, /nonnegative whole numbers/);
+  const overweight = assess('3', '3', '24');
+  assert.equal(overweight.kind, 'infeasible');
+  assert.match(overweight.feedback, /weight limit is 17 weight units.*uses 18 weight units/);
+  assert.doesNotMatch(overweight.feedback, /kit limit/);
+  const suboptimal = assess('2', '3', '19');
+  assert.equal(suboptimal.kind, 'suboptimal');
+  assert.match(suboptimal.feedback, /fits both limits and earns 19 points/);
+  const miscalculated = assess('2', '4', '23');
+  assert.equal(miscalculated.kind, 'reward');
+  assert.match(miscalculated.feedback, /best whole-kit plan.*5 × 2 \+ 3 × 4 = 22 points/);
+  assert.equal(assess('2', '4', '22').kind, 'correct');
+  assert.equal(assess(' 02 ', '4.0', '22.0').kind, 'correct');
+  for (const input of ['', ' ', 'two', 'Infinity', '0x2', '2,2']) {
+    assert.equal(assess(input, '4', '22').kind, 'invalid');
+    assert.equal(assess('2', '4', input).kind, 'invalid');
+  }
+  assert.equal(assess('-1', '4', '22').kind, 'whole-kits');
+  assert.equal(assess('2.0000000000000000001', '4', '22').kind, 'whole-kits');
+  assert.equal(assess('2', '4', '22.0000000000000000001').kind, 'reward');
+});
