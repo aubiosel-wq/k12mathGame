@@ -28,14 +28,15 @@ async function activate(page, control, touch) {
 
 async function chooseReward(page, value, touch) {
   const control = slider(page);
+  const [min, max, step] = await control.evaluate(node => [node.min, node.max, node.step].map(Number));
   if (touch) {
     await control.scrollIntoViewIfNeeded();
     const box = await control.boundingBox();
-    await control.tap({ position: { x: 8 + (box.width - 16) * value / 16, y: box.height / 2 } });
+    await control.tap({ position: { x: 8 + (box.width - 16) * (value - min) / (max - min), y: box.height / 2 } });
   } else {
     await tabTo(page, control);
     const initial = Number(await control.inputValue());
-    for (let i = 0; i < Math.abs(initial - value); i++) await page.keyboard.press(value > initial ? 'ArrowRight' : 'ArrowLeft');
+    for (let i = 0; i < Math.abs(initial - value) / step; i++) await page.keyboard.press(value > initial ? 'ArrowRight' : 'ArrowLeft');
     expect(await control.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle === 'solid')).toBe(true);
   }
   await expect(control).toHaveValue(String(value));
@@ -144,3 +145,110 @@ for (const input of ['keyboard', 'touch']) {
     expect((await snapshot(page)).complete).toEqual(firstAward.complete);
   });
 }
+
+for (const input of ['keyboard', 'touch']) {
+  test('compare fractional and whole-kit optima and practice by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    await activate(page, button(page, 'Math rule'), touch);
+    await expect(page.locator('.explanation')).toContainText('Choose Whole-kit comparison to see why rounding the continuous optimum');
+    await activate(page, button(page, 'Explore'), touch);
+    await activate(page, button(page, 'Whole-kit comparison'), touch);
+    await expect(button(page, 'Whole-kit comparison')).toHaveAttribute('aria-pressed', 'true');
+    await expect(model(page)).toContainText('Kit limit x + y ≤ 5');
+    await expect(model(page)).toContainText('Weight limit 4x + 2y ≤ 15');
+    await expect(model(page)).toContainText('Water kits weigh 4 units each and food kits weigh 2.');
+    await expect(slider(page)).toHaveAttribute('step', '0.5');
+    const vertices = model(page).getByRole('group', { name: 'Feasible corner' });
+    await expect(vertices.getByRole('button')).toHaveText(['(0, 0)', '(0, 5)', '(2.5, 2.5)', '(3.75, 0)', 'Play steps']);
+
+    await chooseReward(page, 12, touch);
+    await expect(graph(page)).toHaveAccessibleName(/3x \+ 2y = 12\. At reward 12, the feasible segment runs from \(2, 3\) to \(3, 1.5\).*unique optimal whole-kit plan/);
+    await expect(graph(page).locator('[data-feasible-segment]')).toHaveAttribute('d', 'M77 130L98 161.5');
+    await expect(graph(page).locator('[data-whole-kit-optimum]')).toBeVisible();
+    await expect(graph(page).getByText('4x + 2y ≤ 15', { exact: true })).toBeVisible();
+    await chooseReward(page, 12.5, touch);
+    await expect(graph(page)).toHaveAccessibleName(/3x \+ 2y = 12.5\. Last contact at \(2.5, 2.5\).*fractional kit counts/);
+    await expect(model(page).getByText('3x + 2y = 12.5', { exact: true })).toBeVisible();
+    await expect(graph(page).locator('[data-objective-line]')).toHaveAttribute('d', 'M35 61.75L122.5 193');
+    await expect(graph(page).locator('[data-contact-point]')).toHaveAttribute('cx', '87.5');
+    await expect(graph(page).locator('[data-contact-point]')).toHaveAttribute('cy', '140.5');
+    await expect(graph(page).locator('[data-whole-kit-optimum]')).toHaveCount(0);
+    await activate(page, vertices.getByRole('button', { name: '(2.5, 2.5)', exact: true }), touch);
+    await expect(model(page)).toContainText('(2.5, 2.5) uses 5 kits and 15 weight units.');
+    await chooseReward(page, 13, touch);
+    await expect(graph(page)).toHaveAccessibleName(/3x \+ 2y = 13\. No feasible intersection at reward 13/);
+    await expect(graph(page).locator('[data-feasible-segment], [data-contact-point]')).toHaveCount(0);
+
+    const comparison = model(page).getByRole('region', { name: 'Compare the two optima' });
+    await expect(comparison).toContainText('Continuous maximum 12.5 points at (2.5, 2.5)');
+    await expect(comparison).toContainText('Half the weight limit gives 2x + y ≤ 7.5. Add x + y ≤ 5 to get 3x + 2y ≤ 12.5.');
+    await expect(comparison).toContainText('Whole-kit maximum 12 points at (2, 3)');
+    await expect(comparison).toContainText('Four water kits alone weigh 16 units');
+    await expect(comparison).toContainText('12.5 − 12 = 0.5 points');
+    const table = comparison.getByRole('table', { name: 'Largest feasible y for each whole x' });
+    const rows = await table.locator('tbody tr').evaluateAll(nodes => nodes.map(row => [...row.cells].map(cell => Number(cell.textContent))));
+    expect(rows).toEqual([[0, 5, 10], [1, 4, 11], [2, 3, 12], [3, 1, 11]]);
+
+    const plan = name => comparison.getByRole('button', { name, exact: true });
+    const feedback = comparison.getByRole('status');
+    const beforePractice = await snapshot(page);
+    await activate(page, plan('(3, 3)'), touch);
+    await expect(feedback).toContainText('uses 6 kits and 18 weight units. It breaks both limits.');
+    await activate(page, plan('(2, 2)'), touch);
+    await expect(feedback).toContainText('fits both limits. It earns just 3 × 2 + 2 × 2 = 10 points.');
+    await activate(page, plan('(2, 3)'), touch);
+    await expect(feedback).toContainText('(2, 3) fits both limits and earns 12 points.');
+    expect(await snapshot(page)).toEqual(beforePractice);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await chooseReward(page, 12.5, touch);
+    await activate(page, button(page, 'Tied vertices'), touch);
+    await expect(slider(page)).toHaveAttribute('step', '1');
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', '13 reward points');
+    await expect(graph(page)).toHaveAccessibleName(/2x \+ 3y = 13\. No feasible intersection/);
+    await expect(model(page)).not.toContainText('Weight limit 4x + 2y ≤ 15');
+    await expect(comparison).toHaveCount(0);
+    await chooseReward(page, 12, touch);
+    await expect(graph(page).locator('[data-feasible-segment]')).toHaveAttribute('d', 'M35 109L98 151');
+    await activate(page, button(page, 'Packing limits'), touch);
+    await expect(slider(page)).toHaveAttribute('step', '1');
+    await chooseReward(page, 14, touch);
+    await expect(graph(page)).toHaveAccessibleName(/Last contact at \(2, 4\)/);
+
+    await answerFirst(page, touch, true);
+    await finishChallenge(page, touch);
+    await expect(page.getByText('+50 XP earned', { exact: true })).toBeVisible();
+    const completion = (await snapshot(page)).complete;
+
+    await page.goto('/#journal');
+    await page.getByRole('searchbox', { name: 'Search quests' }).fill('Stock the Expedition');
+    await activate(page, page.getByRole('button', { name: /Stock the Expedition.*Completed/ }), touch);
+    await activate(page, button(page, 'Explore'), touch);
+    await activate(page, button(page, 'Whole-kit comparison'), touch);
+    await activate(page, plan('(2, 3)'), touch);
+    await expect(feedback).toContainText('fits both limits and earns 12 points');
+    await answerFirst(page, touch, true);
+    await finishChallenge(page, touch);
+    await expect(page.getByText('Practice complete', { exact: true })).toBeVisible();
+    await expect(xp(page)).toHaveText('50 XP');
+    expect((await snapshot(page)).complete).toEqual(completion);
+  });
+}
+
+test('a save made on the second Challenge before the whole-kit update resumes that question', async ({ page }) => {
+  await page.addInitScript(({ key, id }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      complete: { 'k-count': 1710000000000 },
+      sessions: { [id]: { step: 2, approach: 2, index: 1, solved: false } }
+    }));
+  }, { key, id });
+  await page.goto('/#lesson/' + id);
+  await expect(page.getByRole('heading', { name: /At feasible corners/ })).toBeVisible();
+  await expect(xp(page)).toHaveText('50 XP');
+  await finishChallenge(page, false);
+  await expect(xp(page)).toHaveText('100 XP');
+  const player = await snapshot(page);
+  expect(player.complete['k-count']).toBe(1710000000000);
+  expect(player.sessions[id]).toMatchObject({ finished: true, reward: 50 });
+});
