@@ -236,7 +236,97 @@ for (const input of ['keyboard', 'touch']) {
   });
 }
 
-test('a saved second observatory challenge resumes before and after exploring the new model', async ({ page }) => {
+for (const input of ['keyboard', 'touch']) {
+  test('recorded counts and normal estimates share controls by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto(lesson);
+    await activate(page, button(page, 'Math rule'), touch);
+    await expect(page.locator('.explanation')).toContainText('the same cutoffs can give different coverage');
+    await activate(page, button(page, 'Explore'), touch);
+    const explorer = model(page);
+    const option = (group, name) => explorer.getByRole('group', { name: group })
+      .getByRole('button', { name, exact: true });
+    const normalView = option('Observatory view', 'Normal model');
+    const recordedView = option('Observatory view', 'Recorded readings');
+    const region = name => option('Shaded region', name);
+    const recorded = explorer.getByRole('region', { name: 'Recorded readings comparison' });
+    const graph = explorer.getByRole('img');
+    await expect(normalView).toHaveAttribute('aria-pressed', 'true');
+    await expect(graph).toBeVisible();
+    await expect(recorded).toHaveCount(0);
+    await activate(page, option('Instrument A readings', '60'), touch);
+    await activate(page, option('Instrument B readings', '88'), touch);
+    await activate(page, region('Both tails'), touch);
+    const markers = graph.locator('[data-instrument]');
+    const positions = await markers.evaluateAll(nodes => nodes.map(node => node.getAttribute('transform')));
+    const saved = await save(page);
+
+    await activate(page, recordedView, touch);
+    await expect(recordedView).toHaveAttribute('aria-pressed', 'true');
+    await expect(region('Both tails')).toHaveAttribute('aria-pressed', 'true');
+    await expect(recorded).toBeVisible();
+    await expect(explorer.getByRole('group', { name: 'Instrument A readings' })).toHaveCount(0);
+    await expect(graph).toHaveCount(0);
+    await expect(recorded).toContainText('Mean = (78 + 78 + 78 + 78 + 88) ÷ 5 = 80');
+    await expect(recorded).toContainText('Deviations from 80 are −2, −2, −2, −2, and +8');
+    await expect(recorded).toContainText('Population variance = 80 ÷ 5 = 16. Population SD = √16 = 4.');
+    await expect(recorded).toContainText('Expected coverage depends on the distribution’s shape');
+    await expect(recorded).toContainText('88 is the upper endpoint and counts in the inclusive center');
+    const samples = recorded.getByRole('list', { name: 'Five recorded observations' }).getByRole('listitem');
+    await expect(samples).toHaveCount(5);
+    await expect(samples.locator('strong')).toHaveText(['78', '78', '78', '78', '88']);
+    for (let i = 0; i < 5; i++) {
+      await expect(samples.nth(i)).toContainText('Reading ' + (i + 1));
+      await expect(samples.nth(i)).toContainText(i === 4 ? 'z = +2' : 'z = −0.5');
+    }
+
+    for (const [band, lo, hi, inside, single, outside, counts] of [
+      [1, 76, 84, 68, 16, 32, [4, 0, 1, 1]],
+      [2, 72, 88, 95, 2.5, 5, [5, 0, 0, 0]],
+      [3, 68, 92, 99.7, 0.15, 0.3, [5, 0, 0, 0]],
+    ]) {
+      const bandChoice = button(page, band + (band === 1 ? ' standard deviation' : ' standard deviations'));
+      await activate(page, bandChoice, touch);
+      const status = recorded.getByRole('status');
+      for (const [i, [name, condition, normalPercent]] of [
+        ['Center', 'from ' + lo + ' to ' + hi + ' inclusive', inside],
+        ['Lower tail', 'below ' + lo, single],
+        ['Upper tail', 'above ' + hi, single],
+        ['Both tails', 'below ' + lo + ' or above ' + hi, outside],
+      ].entries()) {
+        await activate(page, region(name), touch);
+        await expect(region(name)).toHaveAttribute('aria-pressed', 'true');
+        await expect(status).toContainText('Raw interval [' + lo + ', ' + hi + ']');
+        await expect(status).toContainText('Count readings ' + condition);
+        await expect(status).toContainText('Recorded readings ' + counts[i] + '/5 (' + 20 * counts[i] + '%)');
+        await expect(status).toContainText('Normal model About ' + normalPercent + '%');
+        await expect(recorded.locator('[data-counted=true]')).toHaveCount(counts[i]);
+        await expect(samples.last()).toContainText(band === 1 ? 'Upper tail' : 'Center');
+        await expect(samples.last()).toHaveAttribute('data-counted', String(band === 1 ? i >= 2 : i === 0));
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await activate(page, normalView, touch);
+      await expect(graph).toBeVisible();
+      await expect(recorded).toHaveCount(0);
+      await expect(bandChoice).toHaveAttribute('aria-pressed', 'true');
+      await expect(region('Both tails')).toHaveAttribute('aria-pressed', 'true');
+      await expect(option('Instrument A readings', '60')).toHaveAttribute('aria-pressed', 'true');
+      await expect(option('Instrument B readings', '88')).toHaveAttribute('aria-pressed', 'true');
+      await expect(graph).toHaveAccessibleName(/Instrument A reading 60 has z = \+2\. Instrument B reading 88 has z = \+2/);
+      await expect(graph.locator('[data-z-axis]')).toHaveAttribute('d', 'M36 132H324');
+      await expect(graph.locator('[data-z-zero]')).toHaveAttribute('d', 'M180 28V132');
+      expect(await markers.evaluateAll(nodes => nodes.map(node => node.getAttribute('transform')))).toEqual(positions);
+      await expect(explorer.getByRole('region', { name: 'Instrument B alert example' }))
+        .toContainText('Above ' + hi + ', about ' + single + '%.');
+      await activate(page, recordedView, touch);
+      await expect(status).toContainText('Recorded readings ' + counts[3] + '/5');
+    }
+    await expect(xp(page)).toHaveText('0 XP');
+    expect(await save(page)).toEqual(saved);
+  });
+}
+
+test('a saved second observatory challenge resumes before and after exploring the comparison', async ({ page }) => {
   await page.addInitScript(({ key, id }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
       complete: { 'k-count': 1710000000000 },
@@ -251,6 +341,9 @@ test('a saved second observatory challenge resumes before and after exploring th
   await expect(model(page).getByRole('img')).toBeVisible();
   await activate(page, button(page, '3 standard deviations'), false);
   await activate(page, button(page, 'Upper tail'), false);
+  await activate(page, button(page, 'Recorded readings'), false);
+  await expect(model(page).getByRole('region', { name: 'Recorded readings comparison' }))
+    .toContainText('Recorded readings 0/5 (0%)');
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });
   await activate(page, button(page, 'Start challenge'), false);
   await expect(second).toBeVisible();

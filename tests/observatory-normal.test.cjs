@@ -51,3 +51,39 @@ test('normal coverage, its complement, and each symmetric tail select the correc
     }
   }
 });
+
+test('the five recorded readings use the population variance and standardize on B’s scale', () => {
+  const data = snapshot(model.recorded(1));
+  assert.equal(data.total, 5);
+  assert.equal(data.mean, 80);
+  assert.deepEqual(data.deviations, [-2, -2, -2, -2, 8]);
+  assert.deepEqual(data.squares, [4, 4, 4, 4, 64]);
+  assert.equal(data.sumOfSquares, 80);
+  assert.equal(data.variance, 16);
+  assert.equal(data.sd, 4);
+  assert.deepEqual(data.observations.map(({ raw, z }) => [raw, z]), [
+    [78, -0.5], [78, -0.5], [78, -0.5], [78, -0.5], [88, 2],
+  ]);
+});
+
+test('recorded counts share the normal cutoffs and include 88 at the two-SD boundary', () => {
+  const choices = ['center', 'lower', 'upper', 'outside'];
+  for (const [band, bounds, counts, shares] of [
+    [1, [76, 84], [4, 0, 1, 1], [68, 16, 16, 32]],
+    [2, [72, 88], [5, 0, 0, 0], [95, 2.5, 2.5, 5]],
+    [3, [68, 92], [5, 0, 0, 0], [99.7, 0.15, 0.15, 0.3]],
+  ]) {
+    for (const [i, region] of choices.entries()) {
+      const data = snapshot(model.recorded(band, region));
+      const normal = read(60, 88, band, region);
+      assert.deepEqual(data.interval, bounds);
+      assert.deepEqual(data.interval, normal.readings[1].interval);
+      assert.equal(data.count, counts[i]);
+      assert.equal(data.percent, 20 * counts[i]);
+      assert.equal(normal.regionCoverage, shares[i]);
+    }
+  }
+  assert.deepEqual(snapshot(model.recorded(1, 'upper').observations[4]), { raw: 88, z: 2, location: 'upper', counted: true });
+  assert.deepEqual(snapshot(model.recorded(2, 'center').observations[4]), { raw: 88, z: 2, location: 'center', counted: true });
+  assert.deepEqual(snapshot(model.recorded(2, 'upper').observations[4]), { raw: 88, z: 2, location: 'center', counted: false });
+});

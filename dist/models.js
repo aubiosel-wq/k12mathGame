@@ -85,6 +85,13 @@
       .mlm-normal-alert dl div{padding:.4rem 0;border-bottom:1px solid #cdd5bb}
       .mlm-normal-alert dt{font-weight:700}
       .mlm-normal-alert dd{margin:.15rem 0 0}
+      .mlm-normal-observed-summary{margin:.65rem 0;padding:.65rem;border-radius:8px;background:#e5edd7}
+      .mlm-normal-observed-summary p:first-child{margin-top:0}
+      .mlm-normal-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,88px),1fr));gap:.4rem;list-style:none;padding:0;margin:.75rem 0}
+      .mlm-normal-samples li{display:grid;align-content:start;gap:.1rem;border:1px solid #c5ceaf;border-radius:7px;background:#fffdf5;padding:.45rem;text-align:center;font-size:.83rem}
+      .mlm-normal-samples li[data-counted=true]{background:#dae7ca;border-color:#698866;box-shadow:inset 0 -3px #719269}
+      .mlm-normal-samples li strong{font:700 1.25rem var(--serif,Georgia,serif)}
+      .mlm-normal-recorded h4{font-size:1rem;margin:.85rem 0 .35rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -574,7 +581,8 @@
       timer=window.setTimeout(step,1200);
     });
     if(count>1) container.append(play);
-    return next=>{stop();index=next;show(index);};
+    function select(next) { stop();index=next;show(index); }
+    return {select,stop};
   }
 
   function activityView(lesson, root,controls,display) {
@@ -594,7 +602,7 @@
       display(diagram,row.output,row.note,animate);
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
     };
-    const select=stepPlayback(root,selector.querySelector('.mlm-switch'),rows.length,next=>{index=next;draw();});
+    const {select}=stepPlayback(root,selector.querySelector('.mlm-switch'),rows.length,next=>{index=next;draw();});
     buttons.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
     if(solid) {
       const spin=range(controls,'Rotate model',turn,0,360,1,v=>{turn=v;draw(false);},v=>v+'°');
@@ -800,7 +808,7 @@
       setText(reading.firstElementChild,'Reward '+result.rewards[selected]);
       setText(reading.lastElementChild,`${pointName(plan)} uses ${plural(dot(first.coefficients,plan),first.unit)} and ${plural(dot(second.coefficients,plan),second.unit)}.`);
     }
-    const select=stepPlayback(root,selector.querySelector('.mlm-switch'),vertices.length,index=>{selected=index;draw();});
+    const {select}=stepPlayback(root,selector.querySelector('.mlm-switch'),vertices.length,index=>{selected=index;draw();});
     vertices.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
     const objective=range(controls,'Objective value',reward,0,16,1,value=>{reward=value;draw();},value=>value+' reward points');
 
@@ -826,7 +834,10 @@
   ];
   const observatoryAxis = [-4,4];
   const observatoryRegions = {center:'Center',outside:'Both tails',lower:'Lower tail',upper:'Upper tail'};
+  const observatoryViews = {normal:'Normal model',recorded:'Recorded readings'};
+  const observatorySample = [78,78,78,78,88];
   const signedZ = z => z===0 ? '0' : (z<0?'−':'+')+Math.abs(z);
+  const observatoryInterval = (mean,sd,band) => [mean-band*sd,mean+band*sd];
 
   function observatoryReading(rawValues,band,region='center') {
     // Keep percentage arithmetic in hundredths so the smallest tail is exactly 0.15% in the readout.
@@ -840,11 +851,29 @@
       band, endpoints, coverage, outsideCoverage, tailCoverage, region, spans:spans[region], regionCoverage:shares[region],
       readings:observatoryInstruments.map(({name,mean,sd},i)=>({
         name, mean, sd, raw:rawValues[i], z:(rawValues[i]-mean)/sd,
-        interval:[mean-band*sd,mean+band*sd]
+        interval:observatoryInterval(mean,sd,band)
       }))
     };
   }
-  window.ObservatoryCalibration = { read:observatoryReading };
+
+  function observatoryRecorded(band,region='center') {
+    const total=observatorySample.length;
+    const mean=observatorySample.reduce((sum,raw)=>sum+raw,0)/total;
+    const deviations=observatorySample.map(raw=>raw-mean);
+    const squares=deviations.map(value=>value**2);
+    const sumOfSquares=squares.reduce((sum,value)=>sum+value,0);
+    const variance=sumOfSquares/total, sd=Math.sqrt(variance);
+    const interval=observatoryInterval(mean,sd,band);
+    const [lo,hi]=interval;
+    const observations=observatorySample.map((raw,i)=>{
+      const location=raw<lo?'lower':raw>hi?'upper':'center';
+      const counted=region===location || (region==='outside' && location!=='center');
+      return {raw,z:deviations[i]/sd,location,counted};
+    });
+    const count=observations.filter(item=>item.counted).length;
+    return {total,mean,deviations,squares,sumOfSquares,variance,sd,interval,observations,count,percent:count*100/total};
+  }
+  window.ObservatoryCalibration = { read:observatoryReading, recorded:observatoryRecorded };
 
   function observatoryBounds(region,[lo,hi]) {
     if (region==='outside') return `below ${lo} or above ${hi}`;
@@ -913,6 +942,36 @@
       <p>The same z-cutoffs for Instrument A are ${a.interval[0]} and ${a.interval[1]}.</p>`;
   }
 
+  function observatoryRecordedPanel() {
+    const {total,mean,deviations,squares,sumOfSquares,variance,sd}=observatoryRecorded(1);
+    const panel=document.createElement('section');
+    panel.className='mlm-normal-reading mlm-normal-recorded';
+    panel.setAttribute('aria-label','Recorded readings comparison');
+    panel.innerHTML=`<h3>Recorded readings comparison</h3>
+      <p>Count the five recorded readings from Instrument B.</p>
+      <div class="mlm-normal-observed-summary" role="status" aria-atomic="true"></div>
+      <ol class="mlm-normal-samples" role="list" aria-label="Five recorded observations"></ol>
+      <p>88 is above the one-SD cutoff of 84. At two SDs, 88 is the upper endpoint and counts in the inclusive center. The upper tail counts readings strictly above 88.</p>
+      <h4>Mean and population standard deviation</h4>
+      <p>Mean = (${observatorySample.join(' + ')}) ÷ ${total} = ${mean}.</p>
+      <p>Deviations from ${mean} are ${deviations.slice(0,-1).map(signedZ).join(', ')}, and ${signedZ(deviations.at(-1))}.</p>
+      <p>The squared deviations ${squares.join(', ')} add to ${sumOfSquares}. Divide by all ${total} readings. Population variance = ${sumOfSquares} ÷ ${total} = ${variance}. Population SD = √${variance} = ${sd}.</p>
+      <p>The recorded readings and Instrument B’s normal model share a mean and standard deviation, so their cutoffs match. Expected coverage depends on the distribution’s shape. The recorded fraction counts only these five observations.</p>`;
+    return panel;
+  }
+
+  function showObservatoryRecorded(panel,{band,region,regionCoverage}) {
+    const {interval,observations,count,total,percent}=observatoryRecorded(band,region);
+    const inclusion=region==='center'?' inclusive':'';
+    panel.querySelector('[role=status]').innerHTML=`
+      <p>Raw interval <strong>[${interval.join(', ')}]</strong></p>
+      <p>Count readings ${observatoryBounds(region,interval)}${inclusion}.</p>
+      <p>Recorded readings <strong>${count}/${total} (${percent}%)</strong></p>
+      <p>Normal model <strong>About ${regionCoverage}%</strong></p>`;
+    panel.querySelector('ol').innerHTML=observations.map(({raw,z,location,counted},i)=>
+      `<li data-counted="${counted}"><span>Reading ${i+1}</span><strong>${raw}</strong><span>z = ${signedZ(z)}</span><span>${observatoryRegions[location]}</span>${counted?'<b>Counted</b>':''}</li>`).join('');
+  }
+
   function observatoryView(root,controls,display) {
     root.classList.add('mlm-normal');
     root.setAttribute('aria-label','Observatory normal model');
@@ -926,9 +985,12 @@
     const example=document.createElement('section');
     example.className='mlm-normal-reading mlm-normal-alert';
     example.setAttribute('aria-label','Instrument B alert example');
-    root.append(readings,example);
+    const normalPane=document.createElement('div');
+    normalPane.append(stage,readings,example);
+    const recordedPane=observatoryRecordedPanel();
+    root.append(normalPane,recordedPane);
     const raw=observatoryInstruments.map(instrument=>instrument.mean);
-    let band=1,region='center';
+    let band=1,region='center',view='normal';
 
     function choose(labelText,values,selected,name,update,playback=false) {
       const group=document.createElement('fieldset');
@@ -941,13 +1003,22 @@
         update(values[index]);
         draw();
       };
-      const select=playback ? stepPlayback(root,group.querySelector('.mlm-switch'),values.length,show) : show;
+      const {select,stop}=playback ? stepPlayback(root,group.querySelector('.mlm-switch'),values.length,show) : {select:show};
       buttons.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
       controls.append(group);
+      return {group,stop};
     }
 
     function draw() {
       const result=observatoryReading(raw,band,region);
+      const showRecorded=view==='recorded';
+      normalPane.hidden=showRecorded;
+      recordedPane.hidden=!showRecorded;
+      instrumentControls.forEach(({group})=>{group.hidden=showRecorded;});
+      if (showRecorded) {
+        showObservatoryRecorded(recordedPane,result);
+        return;
+      }
       const [lo,hi]=result.endpoints;
       const [a,b]=result.readings;
       const location=region==='center'?`within ${plural(band,'standard deviation')}`:
@@ -971,9 +1042,12 @@
       }).join('');
       example.innerHTML=observatoryAlertExample(result);
     }
-    observatoryInstruments.forEach((instrument,i)=>{
-      choose(instrument.name+' readings',instrument.choices,raw[i],String,value=>{raw[i]=value;},i===0);
+    choose('Observatory view',Object.keys(observatoryViews),view,value=>observatoryViews[value],value=>{
+      view=value;
+      if (view==='recorded') instrumentControls[0].stop();
     });
+    const instrumentControls=observatoryInstruments.map((instrument,i)=>
+      choose(instrument.name+' readings',instrument.choices,raw[i],String,value=>{raw[i]=value;},i===0));
     choose('Standard deviation band',[1,2,3],band,value=>plural(value,'standard deviation'),value=>{band=value;});
     choose('Shaded region',Object.keys(observatoryRegions),region,value=>observatoryRegions[value],value=>{region=value;});
     draw();
