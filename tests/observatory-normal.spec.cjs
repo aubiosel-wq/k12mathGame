@@ -14,7 +14,7 @@ async function activate(page, locator, touch) {
   if (touch) {
     await locator.tap();
   } else {
-    for (let i = 0; i < 34 && !(await locator.evaluate(node => document.activeElement === node)); i++) {
+    for (let i = 0; i < 40 && !(await locator.evaluate(node => document.activeElement === node)); i++) {
       await page.keyboard.press('Tab');
     }
     await expect(locator).toBeFocused();
@@ -153,6 +153,89 @@ for (const input of ['keyboard', 'touch']) {
   });
 }
 
+for (const input of ['keyboard', 'touch']) {
+  test('each normal region matches the graph and raw alert thresholds by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto(lesson);
+    await activate(page, button(page, 'Math rule'), touch);
+    await expect(page.locator('.explanation')).toContainText('Subtract the center’s share from 100%');
+    await activate(page, button(page, 'Explore'), touch);
+    const explorer = model(page);
+    const graph = explorer.getByRole('img');
+    const a = explorer.getByRole('region', { name: 'Instrument A readout' });
+    const b = explorer.getByRole('region', { name: 'Instrument B readout' });
+    const example = explorer.getByRole('region', { name: 'Instrument B alert example' });
+    const region = name => explorer.getByRole('group', { name: 'Shaded region' }).getByRole('button', { name, exact: true });
+    const choice = (label, name) => explorer.getByRole('group', { name: label }).getByRole('button', { name, exact: true });
+    await expect(region('Center')).toHaveAttribute('aria-pressed', 'true');
+    await activate(page, choice('Instrument A readings', '55'), touch);
+    await activate(page, choice('Instrument B readings', '72'), touch);
+    const markerA = graph.locator('[data-instrument="A"]');
+    const markerB = graph.locator('[data-instrument="B"]');
+    const initialPositions = await Promise.all([markerA.getAttribute('transform'), markerB.getAttribute('transform')]);
+    const saved = await save(page);
+    for (const [band, inside, outside, tail, aBounds, bBounds] of [
+      [1, 68, 32, 16, [45, 55], [76, 84]],
+      [2, 95, 5, 2.5, [40, 60], [72, 88]],
+      [3, 99.7, 0.3, 0.15, [35, 65], [68, 92]],
+    ]) {
+      await activate(page, button(page, band + (band === 1 ? ' standard deviation' : ' standard deviations')), touch);
+      const [aLo, aHi] = aBounds, [bLo, bHi] = bBounds;
+      await expect(example).toContainText('Mean 80 and SD 4 give cutoffs ' + bLo + ' and ' + bHi);
+      await expect(example).toContainText('100% − ' + inside + '% ≈ ' + outside + '%');
+      await expect(example).toContainText(outside + '% ÷ 2 ≈ ' + tail + '%');
+      await expect(example).toContainText('The same z-cutoffs for Instrument A are ' + aLo + ' and ' + aHi);
+      await expect(example.locator('dd')).toHaveText([
+        'Above ' + bHi + ', about ' + tail + '%.',
+        'Below ' + bLo + ', about ' + tail + '%.',
+        'Below ' + bLo + ' or above ' + bHi + ', about ' + outside + '%.',
+      ]);
+      for (const [name, share, description, spans, tails, thresholdA, thresholdB] of [
+        ['Both tails', outside, 'below z = −' + band + ' or above z = +' + band,
+          [[-4, -band], [band, 4]], ['lower', 'upper'], 'below ' + aLo + ' or above ' + aHi, 'below ' + bLo + ' or above ' + bHi],
+        ['Lower tail', tail, 'below z = −' + band,
+          [[-4, -band]], ['lower'], 'below ' + aLo, 'below ' + bLo],
+        ['Upper tail', tail, 'above z = +' + band,
+          [[band, 4]], ['upper'], 'above ' + aHi, 'above ' + bHi],
+        ['Center', inside, 'from z = −' + band + ' to z = +' + band,
+          [[-band, band]], [], null, null],
+      ]) {
+        await activate(page, region(name), touch);
+        await expect(region(name)).toHaveAttribute('aria-pressed', 'true');
+        await expect(explorer.locator('.mlm-result')).toContainText('About ' + share + '%');
+        expect(await graph.getAttribute('aria-label')).toContain(description + ' contains about ' + share + '%');
+        await expect(a).toContainText('Raw interval [' + aBounds.join(', ') + ']');
+        await expect(b).toContainText('Raw interval [' + bBounds.join(', ') + ']');
+        if (tails.length) {
+          await expect(explorer.locator('.mlm-note')).toContainText(description);
+          await expect(explorer.locator('.mlm-note')).toContainText('continues beyond the plotted scale');
+          await expect(a).toContainText('Shaded raw readings ' + thresholdA);
+          await expect(b).toContainText('Shaded raw readings ' + thresholdB);
+        } else {
+          await expect(a).not.toContainText('Shaded raw readings');
+          await expect(b).not.toContainText('Shaded raw readings');
+        }
+        const parts = await graph.locator('[data-normal-band]').evaluateAll(paths => paths.map(p => ({
+          bounds: [Number(p.dataset.lo), Number(p.dataset.hi)], path: p.getAttribute('d')
+        })));
+        expect(parts.map(p => p.bounds)).toEqual(spans);
+        for (const { bounds: [lo, hi], path } of parts) {
+          expect(path.startsWith('M' + (180 + 36 * lo) + ' 132L')).toBe(true);
+          expect(path.endsWith('L' + (180 + 36 * hi) + ' 132Z')).toBe(true);
+        }
+        expect(await graph.locator('[data-tail-continuation]')
+          .evaluateAll(marks => marks.map(mark => mark.dataset.tailContinuation))).toEqual(tails);
+        await expect(graph.locator('[data-z-axis]')).toHaveAttribute('d', 'M36 132H324');
+        await expect(graph.locator('[data-z-zero]')).toHaveAttribute('d', 'M180 28V132');
+        await expect(markerA).toHaveAttribute('transform', initialPositions[0]);
+        await expect(markerB).toHaveAttribute('transform', initialPositions[1]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      }
+    }
+    expect(await save(page)).toEqual(saved);
+  });
+}
+
 test('a saved second observatory challenge resumes before and after exploring the new model', async ({ page }) => {
   await page.addInitScript(({ key, id }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
@@ -167,6 +250,7 @@ test('a saved second observatory challenge resumes before and after exploring th
   await activate(page, button(page, 'Explore'), false);
   await expect(model(page).getByRole('img')).toBeVisible();
   await activate(page, button(page, '3 standard deviations'), false);
+  await activate(page, button(page, 'Upper tail'), false);
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });
   await activate(page, button(page, 'Start challenge'), false);
   await expect(second).toBeVisible();

@@ -80,6 +80,11 @@
       .mlm-normal-reading h3{margin:0 0 .35rem;font-size:1.1rem}
       .mlm-normal-reading p{margin:.3rem 0 0}
       .mlm-normal-reading .mlm-normal-z{font-size:1rem;font-variant-numeric:tabular-nums}
+      .mlm-normal-alert{margin-top:.75rem}
+      .mlm-normal-alert dl{margin:.65rem 0}
+      .mlm-normal-alert dl div{padding:.4rem 0;border-bottom:1px solid #cdd5bb}
+      .mlm-normal-alert dt{font-weight:700}
+      .mlm-normal-alert dd{margin:.15rem 0 0}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -819,11 +824,20 @@
     { name:'Instrument A', mean:50, sd:5, choices:[40,50,55,60] },
     { name:'Instrument B', mean:80, sd:4, choices:[72,76,80,84,88] }
   ];
+  const observatoryAxis = [-4,4];
+  const observatoryRegions = {center:'Center',outside:'Both tails',lower:'Lower tail',upper:'Upper tail'};
   const signedZ = z => z===0 ? '0' : (z<0?'−':'+')+Math.abs(z);
 
-  function observatoryReading(rawValues,band) {
+  function observatoryReading(rawValues,band,region='center') {
+    // Keep percentage arithmetic in hundredths so the smallest tail is exactly 0.15% in the readout.
+    const center=[6800,9500,9970][band-1];
+    const coverage=center/100, outsideCoverage=(10000-center)/100, tailCoverage=(10000-center)/200;
+    const endpoints=[-band,band];
+    const lower=[observatoryAxis[0],endpoints[0]], upper=[endpoints[1],observatoryAxis[1]];
+    const spans={center:[endpoints],outside:[lower,upper],lower:[lower],upper:[upper]};
+    const shares={center:coverage,outside:outsideCoverage,lower:tailCoverage,upper:tailCoverage};
     return {
-      band, endpoints:[-band,band], coverage:[68,95,99.7][band-1],
+      band, endpoints, coverage, outsideCoverage, tailCoverage, region, spans:spans[region], regionCoverage:shares[region],
       readings:observatoryInstruments.map(({name,mean,sd},i)=>({
         name, mean, sd, raw:rawValues[i], z:(rawValues[i]-mean)/sd,
         interval:[mean-band*sd,mean+band*sd]
@@ -831,6 +845,13 @@
     };
   }
   window.ObservatoryCalibration = { read:observatoryReading };
+
+  function observatoryBounds(region,[lo,hi]) {
+    if (region==='outside') return `below ${lo} or above ${hi}`;
+    if (region==='lower') return `below ${lo}`;
+    if (region==='upper') return `above ${hi}`;
+    return `from ${lo} to ${hi}`;
+  }
 
   function observatoryComparison([a,b]) {
     const aDistance=Math.abs(a.z), bDistance=Math.abs(b.z);
@@ -840,30 +861,56 @@
     return `In this normal model, ${farther.name} is farther from its mean. It is ${plural(Math.abs(farther.z),'standard deviation')} away, compared with ${Math.abs(nearer.z)} for ${nearer.name}.`;
   }
 
-  function observatoryGraph({readings,endpoints,coverage}) {
+  function observatoryGraph({readings,endpoints,region,spans,regionCoverage}) {
+    const [axisLo,axisHi]=observatoryAxis;
     const axisY=132, xAt=z=>180+36*z, yAt=z=>compact(axisY-104*Math.exp(-z*z/2));
     const curve=(lo,hi)=>Array.from({length:(hi-lo)*16+1},(_,i)=>{
       const z=lo+i/16;
       return xAt(z)+' '+yAt(z);
     }).join('L');
-    const [lo,hi]=endpoints;
-    let art=path(`M${xAt(lo)} ${axisY}L${curve(lo,hi)}L${xAt(hi)} ${axisY}Z`,'none',0,'#acbc94',
-      `data-normal-band="" data-lo="${lo}" data-hi="${hi}"`);
-    for (const z of endpoints) {
+    let art=spans.map(([lo,hi])=>path(`M${xAt(lo)} ${axisY}L${curve(lo,hi)}L${xAt(hi)} ${axisY}Z`,'none',0,'#acbc94',
+      `data-normal-band="" data-lo="${lo}" data-hi="${hi}"`)).join('');
+    const cutoffs=spans.flat().filter(z=>z!==axisLo && z!==axisHi);
+    for (const z of cutoffs) {
       art+=path(`M${xAt(z)} ${yAt(z)}V${axisY}`,colors.green,1.5,'none','stroke-dasharray="4 3"');
     }
     art+=path(`M${xAt(0)} ${yAt(0)}V${axisY}`,colors.green,1.3,'none','stroke-dasharray="3 3" data-z-zero=""');
-    art+=path('M'+curve(-4,4),colors.ink,2.5);
-    art+=path(`M${xAt(-4)} ${axisY}H${xAt(4)}`,colors.ink,1.7,'none','data-z-axis=""');
-    for (let z=-4;z<=4;z++) {
+    art+=path('M'+curve(axisLo,axisHi),colors.ink,2.5);
+    art+=path(`M${xAt(axisLo)} ${axisY}H${xAt(axisHi)}`,colors.ink,1.7,'none','data-z-axis=""');
+    for (let z=axisLo;z<=axisHi;z++) {
       art+=path(`M${xAt(z)} ${axisY}v5`,colors.ink,1.2)+label(xAt(z),148,signedZ(z),13);
+    }
+    if (region!=='center') {
+      for (const [lo,hi] of spans) {
+        const lower=lo===axisLo;
+        const edge=xAt(lower?lo:hi), direction=lower?-1:1, side=lower?'lower':'upper';
+        art+=path(`M${xAt(lo)} 159H${xAt(hi)}`,colors.green,3);
+        art+=path(`M${edge-direction} 155L${edge+8*direction} 159L${edge-direction} 163Z`,
+          colors.green,1,colors.green,`data-tail-continuation="${side}"`);
+      }
     }
     art+=label(180,168,'z (standard deviations)',13);
     const [a,b]=readings;
     art+=`<g data-instrument="B" data-z="${b.z}" transform="translate(${xAt(b.z)} ${yAt(b.z)})">${path('M0 -8L8 0L0 8L-8 0Z','#8b4526',2,'#fff8dc')}${label(15,-12,'B',14,'#793c25')}</g>`;
     art+=`<g data-instrument="A" data-z="${a.z}" transform="translate(${xAt(a.z)} ${yAt(a.z)})">${circle(0,0,4.7,'#245666','#fff8dc')}${label(-15,-12,'A',14,'#224b56')}</g>`;
     const marks=readings.map(reading=>`${reading.name} reading ${reading.raw} has z = ${signedZ(reading.z)}.`).join(' ');
-    return illustration(art,`Standard normal bell curve on a fixed z-axis from −4 to +4. ${marks} Shaded band from z = ${signedZ(lo)} to z = ${signedZ(hi)} contains about ${coverage}% of readings in this model.`);
+    const bounds=observatoryBounds(region,endpoints.map(z=>'z = '+signedZ(z)));
+    const shading=region==='center'?'Shaded band':'Shaded region';
+    const continuation=region==='center'?'':' The shading continues beyond the plotted scale.';
+    return illustration(art,`Standard normal bell curve on a fixed z-axis from −4 to +4. ${marks} ${shading} ${bounds} contains about ${regionCoverage}% of readings in this model.${continuation}`);
+  }
+
+  function observatoryAlertExample({band,coverage,outsideCoverage,tailCoverage,readings:[a,b]}) {
+    const [low,high]=b.interval;
+    return `<h3>Instrument B alert example</h3>
+      <p>Mean ${b.mean} and SD ${b.sd} give cutoffs ${low} and ${high} at ${plural(band,'standard deviation')}.</p>
+      <p>The central percentage is approximate. For both tails, 100% − ${coverage}% ≈ ${outsideCoverage}%. A symmetric normal curve splits this share equally. ${outsideCoverage}% ÷ 2 ≈ ${tailCoverage}% in each tail.</p>
+      <dl>
+        <div><dt>High-only alert</dt><dd>Above ${high}, about ${tailCoverage}%.</dd></div>
+        <div><dt>Low-only alert</dt><dd>Below ${low}, about ${tailCoverage}%.</dd></div>
+        <div><dt>Alert at either extreme</dt><dd>Below ${low} or above ${high}, about ${outsideCoverage}%.</dd></div>
+      </dl>
+      <p>The same z-cutoffs for Instrument A are ${a.interval[0]} and ${a.interval[1]}.</p>`;
   }
 
   function observatoryView(root,controls,display) {
@@ -876,9 +923,12 @@
     const comparison=stage.querySelector('.mlm-normal-comparison');
     const readings=document.createElement('div');
     readings.className='mlm-normal-readings';
-    root.append(readings);
+    const example=document.createElement('section');
+    example.className='mlm-normal-reading mlm-normal-alert';
+    example.setAttribute('aria-label','Instrument B alert example');
+    root.append(readings,example);
     const raw=observatoryInstruments.map(instrument=>instrument.mean);
-    let band=1;
+    let band=1,region='center';
 
     function choose(labelText,values,selected,name,update,playback=false) {
       const group=document.createElement('fieldset');
@@ -897,11 +947,15 @@
     }
 
     function draw() {
-      const result=observatoryReading(raw,band);
+      const result=observatoryReading(raw,band,region);
       const [lo,hi]=result.endpoints;
       const [a,b]=result.readings;
-      display(observatoryGraph(result),`About ${result.coverage}% within ${plural(band,'standard deviation')}`,
-        `A is at z = ${signedZ(a.z)} and B is at z = ${signedZ(b.z)}. In this approximately normal model, the shaded band spans z = ${signedZ(lo)} to ${signedZ(hi)}.`,false);
+      const location=region==='center'?`within ${plural(band,'standard deviation')}`:
+        region==='outside'?'in both tails':'in the '+observatoryRegions[region].toLowerCase();
+      const description=region==='center'?`the shaded band spans z = ${signedZ(lo)} to ${signedZ(hi)}.`:
+        `the shaded region is ${observatoryBounds(region,result.endpoints.map(z=>'z = '+signedZ(z)))}. Arrows show it continues beyond the plotted scale.`;
+      display(observatoryGraph(result),`About ${result.regionCoverage}% ${location}`,
+        `A is at z = ${signedZ(a.z)} and B is at z = ${signedZ(b.z)}. In this approximately normal model, ${description}`,false);
       const relation=observatoryComparison(result.readings);
       if (comparison.textContent!==relation) comparison.textContent=relation;
       readings.innerHTML=result.readings.map(({name,raw,mean,sd,z,interval})=>{
@@ -912,13 +966,16 @@
           <p class="mlm-normal-z"><strong>z = (${raw} − ${mean}) / ${sd} = ${signedZ(z)}</strong></p>
           <p>${distance}</p>
           <p>Raw interval <strong>[${interval.join(', ')}]</strong></p>
+          ${region==='center'?'':`<p>Shaded raw readings <strong>${observatoryBounds(region,interval)}</strong></p>`}
         </section>`;
       }).join('');
+      example.innerHTML=observatoryAlertExample(result);
     }
     observatoryInstruments.forEach((instrument,i)=>{
       choose(instrument.name+' readings',instrument.choices,raw[i],String,value=>{raw[i]=value;},i===0);
     });
     choose('Standard deviation band',[1,2,3],band,value=>plural(value,'standard deviation'),value=>{band=value;});
+    choose('Shaded region',Object.keys(observatoryRegions),region,value=>observatoryRegions[value],value=>{region=value;});
     draw();
   }
 

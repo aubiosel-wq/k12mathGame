@@ -3,7 +3,7 @@ const test = require('node:test');
 const { browserModules, snapshot } = require('./browser-module.cjs');
 
 const { ObservatoryCalibration: model } = browserModules('models.js');
-const read = (a, b, band) => snapshot(model.read([a, b], band));
+const read = (a, b, band, region) => snapshot(model.read([a, b], band, region));
 
 test('the observatory puts different raw readings on the same signed scale', () => {
   const a = [40, 50, 55, 60].map(value => read(value, 80, 1).readings[0]);
@@ -30,4 +30,24 @@ test('each coverage band converts to both raw intervals independently of the sel
     }
   }
   assert.deepEqual(models.map(result => result.readings.map(({ z }) => z)), [[1, -2], [1, -2], [1, -2]]);
+});
+
+test('normal coverage, its complement, and each symmetric tail select the correct spans', () => {
+  for (const [band, inside, outside, tail] of [[1, 68, 32, 16], [2, 95, 5, 2.5], [3, 99.7, 0.3, 0.15]]) {
+    const regions = [
+      ['center', inside, [[-band, band]]],
+      ['outside', outside, [[-4, -band], [band, 4]]],
+      ['lower', tail, [[-4, -band]]],
+      ['upper', tail, [[band, 4]]],
+    ];
+    for (const [region, percentage, spans] of regions) {
+      const data = read(55, 72, band, region);
+      assert.equal(data.coverage, inside);
+      assert.equal(data.outsideCoverage, outside);
+      assert.equal(data.tailCoverage, tail);
+      assert.equal(data.regionCoverage, percentage);
+      assert.deepEqual(data.spans, spans);
+      assert.deepEqual(data.readings.map(({ z }) => z), [1, -2]);
+    }
+  }
 });
