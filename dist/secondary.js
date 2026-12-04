@@ -455,7 +455,7 @@
   ]);
   lesson('g11-inference',6,'The Expedition Trial','HSS-IC · HSS-ID.A','Distinguish experiments and surveys and reason about sampling uncertainty.','g7-sampling g9-data','g12-normal',[
     'Randomly assign hikers to two trail-sign designs to compare how clearly the signs guide them. Randomly sampling hikers helps estimate preferences for a population.',
-    'Pool the outcomes and reshuffle only the A and B labels under a no-effect model. In Explore, browse all 20 assignments of three scores to A. Compare the distance of each signed difference from zero with the observed distance.',
+    'Pool the outcomes and reshuffle only the A and B labels under a no-effect model. In Explore, browse all 20 assignments of three scores to A. Compare the distance of each signed difference from zero with the observed distance. Then draw from those same assignments to simulate the tail.',
     'Random assignment supports causal inference in a well-controlled experiment. Random sampling supports population inference. A result far out in an appropriate null distribution challenges the null model. The two-sided tail includes differences that tie the observed absolute difference.'
   ],{type:'inference-randomization',
     caption:'Six hikers get trail-sign designs A or B at random, three per design. Their route scores are 1, 2, 3, 4, 5, and 6. Under the no-effect model, each hiker would have the same score with either sign. Keep the scores fixed and choose three for A. The rest go to B, giving 20 equally likely assignments.',

@@ -92,8 +92,9 @@
       .mlm-normal-samples li[data-counted=true]{background:#dae7ca;border-color:#698866;box-shadow:inset 0 -3px #719269}
       .mlm-normal-samples li strong{font:700 1.25rem var(--serif,Georgia,serif)}
       .mlm-normal-recorded h4{font-size:1rem;margin:.85rem 0 .35rem}
-      .mlm-trial-observed,.mlm-trial-distribution,.mlm-trial-simulation{margin-top:.9rem;padding:.8rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
-      .mlm-trial-observed .mlm-options{margin:0 0 .6rem;min-width:0}
+      .mlm-trial-observed,.mlm-trial-distribution,.mlm-trial-simulation,.mlm-trial-draws{margin-top:.9rem;padding:.8rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
+      .mlm-trial .mlm-options{min-width:0}
+      .mlm-trial-observed .mlm-options{margin:0 0 .6rem}
       .mlm-trial .mlm-controls{grid-template-columns:1fr;margin:.9rem 0}
       .mlm-trial .mlm-switch button{min-height:44px}
       .mlm-trial-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:.35rem 0 .6rem}
@@ -103,11 +104,16 @@
       .mlm-trial-scores span{padding:.15rem .4rem;border-radius:4px;background:#e5edd7;font-weight:700;font-variant-numeric:tabular-nums}
       .mlm-trial-observed-result>p{margin:.4rem 0}
       .mlm-trial-proportion{padding:.55rem;border-radius:6px;background:#e5edd7}
-      .mlm-trial-distribution table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
-      .mlm-trial-distribution caption{text-align:left;font:700 1.08rem var(--serif,Georgia,serif);padding-bottom:.45rem}
-      .mlm-trial-distribution th,.mlm-trial-distribution td{padding:.32rem .2rem;border-bottom:1px solid #cdd5bb}
-      .mlm-trial-distribution thead th,.mlm-trial-distribution tr[data-in-tail=true]{background:#e5edd7}
+      .mlm-trial table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+      .mlm-trial caption{text-align:left;font:700 1.08rem var(--serif,Georgia,serif);padding-bottom:.45rem}
+      .mlm-trial th,.mlm-trial td{padding:.32rem .2rem;border-bottom:1px solid #cdd5bb}
+      .mlm-trial thead th,.mlm-trial tr[data-in-tail=true]{background:#e5edd7}
       .mlm-trial-distribution tfoot{font-weight:700}
+      .mlm-trial-draws h3{margin:0 0 .45rem;font:700 1.2rem var(--serif,Georgia,serif)}
+      .mlm-trial-draws p{margin:.55rem 0}
+      .mlm-trial-draws [role=status]{margin:.85rem 0}
+      .mlm-trial-draws [role=status] p{margin:.25rem 0}
+      .mlm-trial-draws table{font-size:.85rem}
       .mlm-trial-simulation summary{cursor:pointer;padding:.25rem 0;font-weight:700}
       .mlm-trial-simulation .mlm{margin-top:.55rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
@@ -1096,21 +1102,65 @@
   }
   const trialFrequencies=[...differenceCounts].sort(([a],[b])=>a-b);
 
+  function trialTailRelation(numerator,threshold) {
+    const distance=Math.abs(numerator);
+    if (distance===threshold) return 'At threshold';
+    return distance>threshold?'Farther away':'Closer';
+  }
+
   function trialReading(example,reshuffle) {
     const observed=trialExamples[example];
     const threshold=Math.abs(observed.differenceNumerator);
     let atThreshold=0,farther=0;
     const frequencies=trialFrequencies.map(([numerator,frequency])=>{
-      const distance=Math.abs(numerator);
-      if (distance===threshold) atThreshold+=frequency;
-      if (distance>threshold) farther+=frequency;
-      return {numerator,frequency,inTail:distance>=threshold,
-        relation:distance===threshold?'At threshold':distance>threshold?'Farther away':'Closer'};
+      const relation=trialTailRelation(numerator,threshold);
+      if (relation==='At threshold') atThreshold+=frequency;
+      if (relation==='Farther away') farther+=frequency;
+      return {numerator,frequency,inTail:relation!=='Closer',relation};
     });
     return {observed,reshuffled:trialAssignments[reshuffle],threshold,frequencies,atThreshold,farther,
       extreme:atThreshold+farther,total:trialAssignments.length};
   }
-  window.ExpeditionTrial={read:trialReading,assignments:trialAssignments};
+
+  function trialRandomWords(seed) {
+    let state=seed>>>0;
+    return ()=>{
+      // Step the seed and mix each word with the MurmurHash3 32-bit finalizer.
+      state=(state+0x9e3779b9)>>>0;
+      let word=Math.imul(state^(state>>>16),0x85ebca6b);
+      word=Math.imul(word^(word>>>13),0xc2b2ae35);
+      return (word^(word>>>16))>>>0;
+    };
+  }
+
+  function sampleTrialAssignments(count,nextWord) {
+    const size=trialAssignments.length;
+    const limit=Math.floor(2**32/size)*size;
+    return Array.from({length:count},()=>{
+      // Each complete block gives every assignment one index. Discard the short final block.
+      let word=nextWord();
+      while (word>=limit) word=nextWord();
+      return trialAssignments[word%size];
+    });
+  }
+
+  function seededTrialAssignments(seed,count) {
+    return sampleTrialAssignments(count,trialRandomWords(seed));
+  }
+
+  function trialSimulatedTail(assignments,threshold) {
+    let atThreshold=0,farther=0;
+    const draws=assignments.map(assignment=>{
+      const relation=trialTailRelation(assignment.differenceNumerator,threshold);
+      if (relation==='At threshold') atThreshold++;
+      if (relation==='Farther away') farther++;
+      return {assignment,relation,inTail:relation!=='Closer'};
+    });
+    return {draws,atThreshold,farther,extreme:atThreshold+farther,total:draws.length};
+  }
+
+  window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
+    sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail};
 
   function trialThirds(n,signed=false) {
     const sign=n<0?'−':signed&&n>0?'+':'';
@@ -1137,6 +1187,70 @@
     </table>`;
   }
 
+  function trialFraction(count,total) {
+    const places=total===1000?3:2;
+    return `${count.toLocaleString('en-US')}/${total.toLocaleString('en-US')} = ${(count/total).toFixed(places)}`;
+  }
+
+  function trialDrawTrace(draws) {
+    const trace=draws.slice(0,10);
+    return `<table>
+      <caption>First ${trace.length} simulated draws</caption>
+      <thead><tr><th scope="col">Draw</th><th scope="col">A scores</th><th scope="col">B scores</th><th scope="col">A − B</th><th scope="col">Counts?</th></tr></thead>
+      <tbody>${trace.map(({assignment,relation,inTail},i)=>
+        `<tr data-in-tail="${inTail}"><th scope="row">${i+1}</th><td>${assignment.a.join(', ')}</td><td>${assignment.b.join(', ')}</td>
+          <td>${trialThirds(assignment.differenceNumerator,true)}</td><td>${inTail?(relation==='At threshold'?'Yes (tie)':'Yes'):'No'}</td></tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  function trialSimulationView(distribution) {
+    const simulation=document.createElement('section');
+    simulation.className='mlm-trial-draws';
+    simulation.setAttribute('aria-label','Expedition Trial simulation');
+    simulation.innerHTML=`<h3>Simulate the same trial</h3>
+      <p>Each draw picks one of the 20 assignments with equal chance. All 20 are available again on the next draw, so an assignment can repeat.</p>
+      <div class="mlm-trial-draw-settings"></div>
+      <p>Use the same seed to repeat the draws. A longer run with that seed starts with the same draws and adds more.</p>
+      <div class="mlm-trial-proportion" role="status" aria-atomic="true"></div>
+      <div class="mlm-trial-trace"></div>
+      <p>Different draws can give different estimates. A short run can miss every tail assignment and count zero even when the exact tail is positive.</p>`;
+    distribution.after(simulation);
+    const settings=simulation.querySelector('.mlm-trial-draw-settings');
+    const summary=simulation.querySelector('[role=status]');
+    const trace=simulation.querySelector('.mlm-trial-trace');
+    const seeds=[7,2], sampleSizes=[10,100,1000];
+    let seed=seeds[0],count=sampleSizes[0];
+    let assignments=seededTrialAssignments(seed,count);
+    let exact;
+
+    function render() {
+      const simulated=trialSimulatedTail(assignments,exact.threshold);
+      summary.innerHTML=`<p>Observed threshold |A − B| = ${trialThirds(exact.threshold)}.</p>
+        <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.farther} farther away).</p>
+        <p>Exact tail <strong>${trialFraction(exact.extreme,exact.total)}</strong> under random assignment and no effect.</p>`;
+      trace.innerHTML=trialDrawTrace(simulated.draws);
+    }
+
+    function addChoices(legend,values,name,update) {
+      const fieldset=document.createElement('fieldset');
+      fieldset.className='mlm-options';
+      fieldset.innerHTML=`<legend>${legend}</legend><div class="mlm-switch">${values.map((value,index)=>
+        `<button type="button" aria-pressed="${index===0}">${name(value)}</button>`).join('')}</div>`;
+      const buttons=[...fieldset.querySelectorAll('button')];
+      buttons.forEach((button,index)=>button.addEventListener('click',()=>{
+        update(values[index]);
+        buttons.forEach((choice,i)=>choice.setAttribute('aria-pressed',String(i===index)));
+        assignments=seededTrialAssignments(seed,count);
+        render();
+      }));
+      settings.append(fieldset);
+    }
+
+    addChoices('Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,value=>{count=value;});
+    addChoices('Starting seed',seeds,n=>`Seed ${n}`,value=>{seed=value;});
+    return reading=>{exact=reading;render();};
+  }
+
   function trialView(root,controls,display) {
     root.classList.add('mlm-trial');
     root.setAttribute('aria-label','Expedition Trial randomization');
@@ -1158,6 +1272,7 @@
     const distribution=document.createElement('div');
     distribution.className='mlm-trial-distribution';
     stage.after(distribution);
+    const classifySimulation=trialSimulationView(distribution);
     let example=0,reshuffle=0;
 
     function drawObserved() {
@@ -1167,9 +1282,10 @@
       result.innerHTML=`${trialGroups(observed)}
         <p><strong>Observed A − B = ${trialThirds(observed.sumA)} − ${trialThirds(observed.sumB)} = ${trialThirds(observed.differenceNumerator,true)}.</strong></p>
         <p>Count reshuffles with absolute difference at least ${trialThirds(threshold)}.</p>
-        <p class="mlm-trial-proportion">Two-sided tail <strong>${extreme}/${total} = ${(extreme/total).toFixed(2)}</strong> under random assignment and no effect.</p>
+        <p class="mlm-trial-proportion">Two-sided tail <strong>${trialFraction(extreme,total)}</strong> under random assignment and no effect.</p>
         <p>${atThreshold} assignments are exactly at the threshold, with differences ${equalDifferences.join(' and ')}. ${farther} assignments are farther away.</p>`;
       distribution.innerHTML=trialDistribution(reading);
+      classifySimulation(reading);
     }
     function drawReshuffle(animate=false) {
       const assignment=trialAssignments[reshuffle];
