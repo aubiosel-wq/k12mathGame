@@ -92,6 +92,24 @@
       .mlm-normal-samples li[data-counted=true]{background:#dae7ca;border-color:#698866;box-shadow:inset 0 -3px #719269}
       .mlm-normal-samples li strong{font:700 1.25rem var(--serif,Georgia,serif)}
       .mlm-normal-recorded h4{font-size:1rem;margin:.85rem 0 .35rem}
+      .mlm-trial-observed,.mlm-trial-distribution,.mlm-trial-simulation{margin-top:.9rem;padding:.8rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
+      .mlm-trial-observed .mlm-options{margin:0 0 .6rem;min-width:0}
+      .mlm-trial .mlm-controls{grid-template-columns:1fr;margin:.9rem 0}
+      .mlm-trial .mlm-switch button{min-height:44px}
+      .mlm-trial-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:.35rem 0 .6rem}
+      .mlm-trial-group{min-width:0;border:1px solid #c5ceaf;border-radius:7px;padding:.5rem;text-align:center;background:#fffdf5}
+      .mlm-trial-group p{margin:.3rem 0 0}
+      .mlm-trial-scores{display:flex;justify-content:center;gap:.25rem;margin:.35rem 0}
+      .mlm-trial-scores span{padding:.15rem .4rem;border-radius:4px;background:#e5edd7;font-weight:700;font-variant-numeric:tabular-nums}
+      .mlm-trial-observed-result>p{margin:.4rem 0}
+      .mlm-trial-proportion{padding:.55rem;border-radius:6px;background:#e5edd7}
+      .mlm-trial-distribution table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+      .mlm-trial-distribution caption{text-align:left;font:700 1.08rem var(--serif,Georgia,serif);padding-bottom:.45rem}
+      .mlm-trial-distribution th,.mlm-trial-distribution td{padding:.32rem .2rem;border-bottom:1px solid #cdd5bb}
+      .mlm-trial-distribution thead th,.mlm-trial-distribution tr[data-in-tail=true]{background:#e5edd7}
+      .mlm-trial-distribution tfoot{font-weight:700}
+      .mlm-trial-simulation summary{cursor:pointer;padding:.25rem 0;font-weight:700}
+      .mlm-trial-simulation .mlm{margin-top:.55rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
       @keyframes mlm-appear{from{opacity:.32;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
       .mlm-change .mlm-art,.mlm-change .mlm-result{animation:mlm-appear 180ms ease-out}
@@ -1053,6 +1071,134 @@
     draw();
   }
 
+  const trialScores=[1,2,3,4,5,6];
+  const trialGroupSize=3;
+  const sumTrialScores=scores=>scores.reduce((sum,value)=>sum+value,0);
+
+  function trialAssignment(a) {
+    const b=trialScores.filter(score=>!a.includes(score));
+    const sumA=sumTrialScores(a), sumB=sumTrialScores(b);
+    return {a,b,sumA,sumB,differenceNumerator:sumA-sumB};
+  }
+
+  const trialAssignments=[];
+  for (let i=0;i<trialScores.length-2;i++) {
+    for (let j=i+1;j<trialScores.length-1;j++) {
+      for (let k=j+1;k<trialScores.length;k++) {
+        trialAssignments.push(trialAssignment([trialScores[i],trialScores[j],trialScores[k]]));
+      }
+    }
+  }
+  const trialExamples=[[4,5,6],[1,5,6]].map(trialAssignment);
+  const differenceCounts=new Map();
+  for (const {differenceNumerator} of trialAssignments) {
+    differenceCounts.set(differenceNumerator,(differenceCounts.get(differenceNumerator)??0)+1);
+  }
+  const trialFrequencies=[...differenceCounts].sort(([a],[b])=>a-b);
+
+  function trialReading(example,reshuffle) {
+    const observed=trialExamples[example];
+    const threshold=Math.abs(observed.differenceNumerator);
+    let atThreshold=0,farther=0;
+    const frequencies=trialFrequencies.map(([numerator,frequency])=>{
+      const distance=Math.abs(numerator);
+      if (distance===threshold) atThreshold+=frequency;
+      if (distance>threshold) farther+=frequency;
+      return {numerator,frequency,inTail:distance>=threshold,
+        relation:distance===threshold?'At threshold':distance>threshold?'Farther away':'Closer'};
+    });
+    return {observed,reshuffled:trialAssignments[reshuffle],threshold,frequencies,atThreshold,farther,
+      extreme:atThreshold+farther,total:trialAssignments.length};
+  }
+  window.ExpeditionTrial={read:trialReading,assignments:trialAssignments};
+
+  function trialThirds(n,signed=false) {
+    const sign=n<0?'−':signed&&n>0?'+':'';
+    const magnitude=Math.abs(n);
+    return sign+(magnitude%trialGroupSize===0?magnitude/trialGroupSize:magnitude+'/'+trialGroupSize);
+  }
+
+  function trialGroups({a,b,sumA,sumB}) {
+    return `<div class="mlm-trial-groups">${[[a,sumA],[b,sumB]].map(([scores,sum],i)=>
+      `<div class="mlm-trial-group">
+        <strong>Group ${i===0?'A':'B'}</strong>
+        <div class="mlm-trial-scores">${scores.map(score=>`<span>${score}</span>`).join(' ')}</div>
+        <p>Mean ${trialThirds(sum)}</p>
+      </div>`).join('')}</div>`;
+  }
+
+  function trialDistribution({frequencies,total}) {
+    return `<table>
+      <caption>Signed differences from all ${total} assignments</caption>
+      <thead><tr><th scope="col">A − B</th><th scope="col">Frequency</th><th scope="col">Relative to threshold</th></tr></thead>
+      <tbody>${frequencies.map(({numerator,frequency,inTail,relation})=>
+        `<tr data-in-tail="${inTail}"><th scope="row">${trialThirds(numerator,true)}</th><td>${frequency}</td><td>${relation}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td>${total}</td><td></td></tr></tfoot>
+    </table>`;
+  }
+
+  function trialView(root,controls,display) {
+    root.classList.add('mlm-trial');
+    root.setAttribute('aria-label','Expedition Trial randomization');
+    const stage=root.querySelector('.mlm-stage');
+    stage.setAttribute('role','region');
+    stage.setAttribute('aria-label','Selected reshuffle');
+    stage.querySelector('[aria-live]').insertAdjacentHTML('afterbegin','<p class="mlm-note mlm-trial-position"></p>');
+    const positionLabel=stage.querySelector('.mlm-trial-position');
+    const observed=document.createElement('section');
+    observed.className='mlm-trial-observed';
+    observed.setAttribute('aria-label','Observed assignment result');
+    observed.innerHTML=`<fieldset class="mlm-options">
+      <legend>Observed assignment</legend>
+      <div class="mlm-switch">${trialExamples.map(({a},i)=>
+        `<button type="button" aria-pressed="${i===0}">A = [${a.join(', ')}]</button>`).join('')}</div>
+      </fieldset><div class="mlm-trial-observed-result" aria-live="polite" aria-atomic="true"></div>`;
+    const result=observed.querySelector('.mlm-trial-observed-result');
+    stage.before(observed,controls);
+    const distribution=document.createElement('div');
+    distribution.className='mlm-trial-distribution';
+    stage.after(distribution);
+    let example=0,reshuffle=0;
+
+    function drawObserved() {
+      const reading=trialReading(example,reshuffle);
+      const {observed,threshold,atThreshold,farther,extreme,total,frequencies}=reading;
+      const equalDifferences=frequencies.filter(row=>row.relation==='At threshold').map(row=>trialThirds(row.numerator,true));
+      result.innerHTML=`${trialGroups(observed)}
+        <p><strong>Observed A − B = ${trialThirds(observed.sumA)} − ${trialThirds(observed.sumB)} = ${trialThirds(observed.differenceNumerator,true)}.</strong></p>
+        <p>Count reshuffles with absolute difference at least ${trialThirds(threshold)}.</p>
+        <p class="mlm-trial-proportion">Two-sided tail <strong>${extreme}/${total} = ${(extreme/total).toFixed(2)}</strong> under random assignment and no effect.</p>
+        <p>${atThreshold} assignments are exactly at the threshold, with differences ${equalDifferences.join(' and ')}. ${farther} assignments are farther away.</p>`;
+      distribution.innerHTML=trialDistribution(reading);
+    }
+    function drawReshuffle(animate=false) {
+      const assignment=trialAssignments[reshuffle];
+      positionLabel.textContent=`Reshuffle ${reshuffle+1} of ${trialAssignments.length}`;
+      display(trialGroups(assignment),`Reshuffled A − B = ${trialThirds(assignment.differenceNumerator,true)}`,
+        `A mean ${trialThirds(assignment.sumA)} − B mean ${trialThirds(assignment.sumB)}`,animate);
+    }
+    const choices=[...observed.querySelectorAll('button')];
+    choices.forEach((button,i)=>button.addEventListener('click',()=>{
+      example=i;
+      choices.forEach((choice,j)=>choice.setAttribute('aria-pressed',String(i===j)));
+      drawObserved();
+    }));
+    const position=range(controls,'Reshuffle assignment',1,1,trialAssignments.length,1,value=>{
+      reshuffle=value-1;
+      drawReshuffle(true);
+    },value=>value+' of '+trialAssignments.length);
+    const buttons=document.createElement('div');
+    buttons.className='mlm-switch';
+    buttons.innerHTML='<button type="button">Previous reshuffle</button><button type="button">Next reshuffle</button>';
+    const [previous,next]=buttons.querySelectorAll('button');
+    const navigate=offset=>position.set((reshuffle+offset+trialAssignments.length)%trialAssignments.length+1);
+    previous.addEventListener('click',()=>navigate(-1));
+    next.addEventListener('click',()=>navigate(1));
+    controls.append(buttons);
+    drawObserved();
+    drawReshuffle();
+  }
+
   function range(controls,name,value,min,max,step,changed,show=String) {
     const holder=document.createElement('label');
     holder.className='mlm-control';
@@ -1220,7 +1366,15 @@
         stage.classList.add('mlm-change');
       }
     }
-    if(lesson.model.type==='expedition-optimization') expeditionView(root,controls,display);
+    if(lesson.model.type==='inference-randomization') {
+      trialView(root,controls,display);
+      const example=document.createElement('details');
+      example.className='mlm-trial-simulation';
+      example.innerHTML='<summary>1,000-trial simulation example</summary><div></div>';
+      root.append(example);
+      mountModel(example.lastElementChild,{...lesson,model:lesson.model.simulation});
+    }
+    else if(lesson.model.type==='expedition-optimization') expeditionView(root,controls,display);
     else if(lesson.model.type==='observatory-normal') observatoryView(root,controls,display);
     else if(lesson.model.activity?.rows?.length) activityView(lesson,root,controls,display);
     else primaryView(lesson,root,controls,display);

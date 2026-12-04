@@ -454,10 +454,13 @@
     Q('How many real intersections do y = x² + 2 and y = 1 have?','0',['1','2','Infinitely many'],'The parabola’s minimum height is 2, above the line.')
   ]);
   lesson('g11-inference',6,'The Expedition Trial','HSS-IC · HSS-ID.A','Distinguish experiments and surveys and reason about sampling uncertainty.','g7-sampling g9-data','g12-normal',[
-    'Randomly assign consenting hikers to two hydration schedules to compare effects. Randomly sampling hikers instead helps estimate preferences for a population.',
-    'Pool outcomes and reshuffle treatment labels many times under a no-effect model. Compare the observed difference with the reshuffled differences.',
-    'Random assignment supports causal inference in a well-controlled experiment. Random sampling supports population inference. A result far out in an appropriate null distribution challenges the null model.'
-  ],M('plot',4,2,'In a simulated null model, count trials at least as extreme as the observed result.','Extreme trials out of 1,000',[[5,'Estimated tail probability 0.005','Rare under this model'],[50,'Estimated tail probability 0.05','Five in a hundred'],[300,'Estimated tail probability 0.30','Common under this model']]),[
+    'Randomly assign hikers to two trail-sign designs to compare how clearly the signs guide them. Randomly sampling hikers helps estimate preferences for a population.',
+    'Pool the outcomes and reshuffle only the A and B labels under a no-effect model. In Explore, browse all 20 assignments of three scores to A. Compare the distance of each signed difference from zero with the observed distance.',
+    'Random assignment supports causal inference in a well-controlled experiment. Random sampling supports population inference. A result far out in an appropriate null distribution challenges the null model. The two-sided tail includes differences that tie the observed absolute difference.'
+  ],{type:'inference-randomization',
+    caption:'Six hikers get trail-sign designs A or B at random, three per design. Their route scores are 1, 2, 3, 4, 5, and 6. Under the no-effect model, each hiker would have the same score with either sign. Keep the scores fixed and choose three for A. The rest go to B, giving 20 equally likely assignments.',
+    simulation:M('plot',4,2,'In a simulated null model, count trials at least as extreme as the observed result.','Extreme trials out of 1,000',[[5,'Estimated tail probability 0.005','5/1,000 = 0.005'],[50,'Estimated tail probability 0.05','50/1,000 = 0.05'],[300,'Estimated tail probability 0.30','300/1,000 = 0.30']])
+  },[
     Q('Which design best supports a causal claim about two trail signs?','Randomly assign comparable crossings to each sign',['Ask fans of one sign','Compare two different mountains only','Only count crossings with no delays'],'Random assignment reduces systematic differences between groups before treatment.'),
     Q('A randomization test finds 8 of 400 simulated differences at least as extreme as the observed one. Estimate the tail proportion.','0.02',['0.2','0.08','0.98'],'Divide the 8 extreme results by the 400 simulated results.')
   ]);
