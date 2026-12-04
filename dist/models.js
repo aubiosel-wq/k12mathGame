@@ -66,6 +66,8 @@
       .mlm-expedition-transfer-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.6rem;margin:.8rem 0}
       .mlm-expedition-transfer-fields label{display:grid;gap:.25rem;min-width:0;font-weight:650}
       .mlm-expedition-transfer-fields input{width:100%;min-width:0;min-height:44px;padding:.45rem .6rem;border:1px solid #81967e;border-radius:6px;background:#fffdf5;color:inherit;font:inherit;font-size:1rem}
+      .mlm-expedition-transfer-fields input[aria-invalid=true]{border-color:#963e2a}
+      .mlm-expedition-transfer-fields .mlm-expedition-field-error{margin:.25rem 0 0;font-size:.85rem;color:#863725}
       .mlm-expedition-transfer-feedback:not(:empty){padding:.6rem;border-radius:6px;background:#e5edd7}
       .mlm-expedition-solution{margin-top:.65rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
@@ -372,14 +374,19 @@
     ]
   },0);
 
+  function readExpeditionEntry(value) {
+    const text = String(value ?? '').trim().replace('−','-');
+    const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+    const error = !text ? 'Enter a number.' : Number.isFinite(number) ? '' : 'Enter a valid number.';
+    return { text, number, error };
+  }
+
   function assessExpeditionTransfer(water,food,reward) {
-    const entries = [water,food,reward].map(value=>String(value ?? '').trim().replace('−','-'));
-    const values = entries.map(value=>/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)?Number(value):NaN);
-    if (!values.every(Number.isFinite)) {
-      return { kind:'invalid', feedback:'Enter a valid number for water kits, food kits, and reward points.' };
-    }
-    const [x,y,reported] = values;
-    const hasFraction = value => /\.\d*[1-9]/.test(value);
+    const entries = [water,food,reward].map(readExpeditionEntry);
+    const fieldErrors = entries.map(entry=>entry.error);
+    if (fieldErrors.some(Boolean)) return { kind:'invalid', fieldErrors };
+    const [x,y,reported] = entries.map(entry=>entry.number);
+    const hasFraction = entry => /\.\d*[1-9]/.test(entry.text);
     if (x<0 || y<0 || entries.slice(0,2).some(hasFraction)) {
       return { kind:'whole-kits', feedback:'Use nonnegative whole numbers for both kit counts. Fractional quantities belong to the continuous model.' };
     }
@@ -640,6 +647,11 @@
     const [kitLimit,weightLimit] = scenario.limits;
     const contact = vertices[rewards.indexOf(maximum)];
     const objective = linearTerms(scenario.objective);
+    const fieldLabels = [
+      { name:'water', label:'Water kits (x)' },
+      { name:'food', label:'Food kits (y)' },
+      { name:'reward', label:'Reward points' }
+    ];
     const transfer = document.createElement('details');
     transfer.className = 'mlm mlm-expedition-comparison mlm-expedition-transfer';
     transfer.innerHTML = `
@@ -649,9 +661,10 @@
       <p><strong>Reward ${objective}</strong></p>
       <form aria-label="Fresh packing problem">
         <div class="mlm-expedition-transfer-fields">
-          <label>Water kits (x)<input name="water" inputmode="decimal" autocomplete="off"></label>
-          <label>Food kits (y)<input name="food" inputmode="decimal" autocomplete="off"></label>
-          <label>Reward points<input name="reward" inputmode="decimal" autocomplete="off"></label>
+          ${fieldLabels.map(({name,label})=>`<div>
+            <label>${escape(label)}<input name="${name}" inputmode="decimal" autocomplete="off"></label>
+            <p id="expedition-${name}-error" class="mlm-expedition-field-error" hidden></p>
+          </div>`).join('')}
         </div>
         <button type="submit" class="mlm-action">Check packing plan</button>
         <p class="mlm-expedition-transfer-feedback" role="status" aria-atomic="true" tabindex="-1"></p>
@@ -662,12 +675,44 @@
       </details>`;
     const form = transfer.querySelector('form');
     const feedback = form.querySelector('[role=status]');
+    const fields = fieldLabels.map(({name,label})=>({
+      label, input:form.elements.namedItem(name), error:form.querySelector('#expedition-'+name+'-error')
+    }));
+    let submitted = false;
+    function showFeedback(message) {
+      if (feedback.textContent!==message) feedback.textContent=message;
+    }
+    function showError({input,error},message) {
+      if (error.textContent===message) return;
+      error.textContent=message;
+      error.hidden=!message;
+      if (message) {
+        input.setAttribute('aria-invalid','true');
+        input.setAttribute('aria-describedby',error.id);
+      } else {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }
+    }
+    fields.forEach(field=>field.input.addEventListener('input',()=>{
+      if (!submitted) return;
+      showError(field,readExpeditionEntry(field.input.value).error);
+      showFeedback('Answer changed. Check the plan again.');
+    }));
     form.addEventListener('submit',event=>{
       event.preventDefault();
-      const fields = new FormData(form);
-      const result = assessExpeditionTransfer(fields.get('water'),fields.get('food'),fields.get('reward'));
-      feedback.textContent = result.feedback;
-      feedback.focus();
+      submitted=true;
+      const result = assessExpeditionTransfer(...fields.map(field=>field.input.value));
+      fields.forEach((field,i)=>showError(field,result.fieldErrors?.[i] ?? ''));
+      const invalid = fields.filter((_,i)=>result.fieldErrors?.[i]);
+      if (invalid.length) {
+        const names = new Intl.ListFormat('en').format(invalid.map(field=>field.label.toLowerCase()));
+        showFeedback('Check '+names+'.');
+        invalid[0].input.focus();
+      } else {
+        showFeedback(result.feedback);
+        feedback.focus();
+      }
     });
     const solution = transfer.querySelector('.mlm-expedition-solution');
     solution.addEventListener('toggle',()=>{

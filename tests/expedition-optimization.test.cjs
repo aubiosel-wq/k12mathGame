@@ -137,3 +137,19 @@ test('fresh packing feedback distinguishes individual errors and accepts a whole
   assert.equal(assess('2.0000000000000000001', '4', '22').kind, 'whole-kits');
   assert.equal(assess('2', '4', '22.0000000000000000001').kind, 'reward');
 });
+
+test('packing syntax errors name every invalid entry without treating fractional kits as malformed', () => {
+  const assess = (x, y, reward) => snapshot(model.assessTransfer(x, y, reward));
+  assert.deepEqual(assess('2', '4', ' '), {
+    kind: 'invalid', fieldErrors: ['', '', 'Enter a number.'],
+  });
+  assert.deepEqual(assess('bad', '4', '22'), {
+    kind: 'invalid', fieldErrors: ['Enter a valid number.', '', ''],
+  });
+  assert.deepEqual(assess('', '2,5', 'wrong'), {
+    kind: 'invalid', fieldErrors: ['Enter a number.', 'Enter a valid number.', 'Enter a valid number.'],
+  });
+  const fractional = assess('2.5', '3.5', '23');
+  assert.equal(fractional.kind, 'whole-kits');
+  assert.equal(fractional.fieldErrors, undefined);
+});

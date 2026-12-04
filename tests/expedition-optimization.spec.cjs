@@ -10,6 +10,7 @@ const slider = page => model(page).getByRole('slider', { name: 'Objective value'
 const graph = page => model(page).getByRole('img');
 const xp = page => page.getByRole('group', { name: 'Experience earned' });
 const snapshot = page => page.evaluate(playerKey => JSON.parse(localStorage.getItem(playerKey)), key);
+const packingFields = form => ['Water kits (x)', 'Food kits (y)', 'Reward points'].map(name => form.getByRole('textbox', { name, exact: true }));
 
 async function tabTo(page, control) {
   for (let i = 0; i < 40 && !(await control.evaluate(node => document.activeElement === node)); i++) {
@@ -24,6 +25,24 @@ async function activate(page, control, touch) {
     await tabTo(page, control);
     await page.keyboard.press('Enter');
   }
+}
+
+async function replacePackingEntry(page, field, value, touch) {
+  if (touch) await field.tap();
+  else {
+    await tabTo(page, field);
+    expect(await field.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle !== 'none')).toBe(true);
+  }
+  await page.keyboard.press('ControlOrMeta+a');
+  if (value) await page.keyboard.type(value);
+  else await page.keyboard.press('Backspace');
+}
+
+async function expectPackingError(field, message) {
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAccessibleDescription(message);
+  const description = await field.getAttribute('aria-describedby');
+  await expect(field.page().locator('#' + description)).toBeVisible();
 }
 
 async function chooseReward(page, value, touch) {
@@ -281,29 +300,23 @@ for (const input of ['keyboard', 'touch']) {
     await expect(solution.locator(':scope > div')).toBeEmpty();
     await expect(transfer.getByRole('table')).toHaveCount(0);
     expect(await snapshot(page)).toEqual(beforePractice);
-    const fields = ['Water kits (x)', 'Food kits (y)', 'Reward points'].map(name => form.getByRole('textbox', { name, exact: true }));
+    const fields = packingFields(form);
     const submit = form.getByRole('button', { name: 'Check packing plan' });
     const feedback = form.getByRole('status');
     await activate(page, submit, touch);
-    await expect(feedback).toHaveText('Enter a valid number for water kits, food kits, and reward points.');
-    const enter = async values => {
-      for (const [i, field] of fields.entries()) {
-        if (touch) {
-          await field.tap();
-          await field.fill(values[i]);
-        } else {
-          await tabTo(page, field);
-          expect(await field.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle !== 'none')).toBe(true);
-          await page.keyboard.press('ControlOrMeta+a');
-          await page.keyboard.type(values[i]);
-        }
-      }
+    await expect(feedback).toHaveText('Check water kits (x), food kits (y), and reward points.');
+    await expect(fields[0]).toBeFocused();
+    for (const field of fields) await expectPackingError(field, 'Enter a number.');
+    const enter = async (values, focusAfter = feedback) => {
+      for (const [i, field] of fields.entries()) await replacePackingEntry(page, field, values[i], touch);
       await activate(page, submit, touch);
-      await expect(feedback).toBeFocused();
+      await expect(focusAfter).toBeFocused();
       for (const [i, field] of fields.entries()) await expect(field).toHaveValue(values[i]);
     };
+    await enter(['bad', '4', '22'], fields[0]);
+    await expect(feedback).toHaveText('Check water kits (x).');
+    await expectPackingError(fields[0], 'Enter a valid number.');
     for (const [values, message] of [
-      [['bad', '4', '22'], /Enter a valid number/],
       [['2.5', '3.5', '23'], /Use nonnegative whole numbers for both kit counts/],
       [['3', '3', '24'], /The weight limit is 17 weight units. This plan uses 18 weight units/],
       [['2', '3', '19'], /\(2, 3\) fits both limits and earns 19 points. A feasible whole-kit plan earns more/],
@@ -328,6 +341,7 @@ for (const input of ['keyboard', 'touch']) {
     await activate(page, button(page, 'Tied vertices'), touch);
     await expect(graph(page)).toHaveAccessibleName(/2x \+ 3y = 12\. The line lies along the optimal edge/);
     await expect(fields[2]).toHaveValue('22');
+    await expect(feedback).toContainText('Correct.');
     expect(await snapshot(page)).toEqual(beforePractice);
     if (touch) {
       await activate(page, button(page, 'Start challenge'), touch);
@@ -353,5 +367,98 @@ for (const input of ['keyboard', 'touch']) {
     await expect(page.getByText('Practice complete', { exact: true })).toBeVisible();
     await expect(xp(page)).toHaveText('50 XP');
     expect((await snapshot(page)).complete).toEqual(completed.complete);
+  });
+}
+
+for (const input of ['keyboard', 'touch']) {
+  test('packing edits retire the verdict and guide field error recovery by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    await activate(page, button(page, 'Explore'), touch);
+    const transfer = page.locator('.mlm-expedition-transfer');
+    await activate(page, transfer.locator(':scope > summary'), touch);
+    const form = transfer.getByRole('form', { name: 'Fresh packing problem' });
+    const fields = packingFields(form);
+    const [water, food, reward] = fields;
+    const submit = form.getByRole('button', { name: 'Check packing plan' });
+    const feedback = form.getByRole('status');
+    const edit = (field, value) => replacePackingEntry(page, field, value, touch);
+    const check = () => touch ? submit.tap() : page.keyboard.press('Enter');
+    const pending = 'Answer changed. Check the plan again.';
+    const original = ['2', '4', '22'];
+    const saved = await snapshot(page);
+    for (const [i, field] of fields.entries()) await edit(field, original[i]);
+    await activate(page, submit, touch);
+    await expect(feedback).toHaveText(/^Correct\./);
+    await expect(feedback).toBeFocused();
+    await feedback.evaluate(node => {
+      window.packingAnnouncements = [];
+      new MutationObserver(() => window.packingAnnouncements.push(node.textContent))
+        .observe(node, { childList: true, characterData: true, subtree: true });
+    });
+    for (const [index, value, message] of [
+      [2, '23', /Its reward is 5 × 2 \+ 3 × 4 = 22 points/],
+      [0, '3', /kit limit is 6 kits/],
+      [1, '3', /fits both limits. Its reward is 5 × 2 \+ 3 × 3 = 19 points/],
+    ]) {
+      const field = fields[index];
+      await page.evaluate(() => { window.packingAnnouncements.length = 0; });
+      await edit(field, value);
+      await expect(field).toBeFocused();
+      await expect(feedback).toHaveText(pending);
+      expect(await page.evaluate(() => window.packingAnnouncements)).toEqual([pending]);
+      await check();
+      await expect(feedback).toHaveText(message);
+      await expect(feedback).toBeFocused();
+      await edit(field, original[index]);
+      await expect(field).toBeFocused();
+      await expect(feedback).toHaveText(pending);
+      await check();
+      await expect(feedback).toHaveText(/^Correct\./);
+    }
+
+    await edit(reward, '');
+    await expectPackingError(reward, 'Enter a number.');
+    await check();
+    await expect(feedback).toHaveText('Check reward points.');
+    await expect(reward).toBeFocused();
+    await expect(water).toHaveValue('2');
+    await expect(food).toHaveValue('4');
+    await expect(reward).toHaveValue('');
+    await edit(reward, '22');
+    await expect(reward).not.toHaveAttribute('aria-invalid');
+    await expect(reward).not.toHaveAttribute('aria-describedby');
+    await expect(feedback).toHaveText(pending);
+
+    await edit(water, 'bad');
+    await check();
+    await expect(feedback).toHaveText('Check water kits (x).');
+    await expectPackingError(water, 'Enter a valid number.');
+    await expect(water).toBeFocused();
+    await expect(water).toHaveValue('bad');
+    await expect(food).toHaveValue('4');
+    await expect(reward).toHaveValue('22');
+    await edit(food, '');
+    await edit(reward, 'wrong');
+    await check();
+    await expect(feedback).toHaveText('Check water kits (x), food kits (y), and reward points.');
+    await expect(water).toBeFocused();
+    await expectPackingError(water, 'Enter a valid number.');
+    await expectPackingError(food, 'Enter a number.');
+    await expectPackingError(reward, 'Enter a valid number.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await edit(water, '2');
+    await expect(water).not.toHaveAttribute('aria-invalid');
+    await expectPackingError(food, 'Enter a number.');
+    await expectPackingError(reward, 'Enter a valid number.');
+    await edit(food, '4');
+    await edit(reward, '22');
+    await check();
+    await expect(feedback).toHaveText(/^Correct\./);
+    for (const field of fields) {
+      await expect(field).not.toHaveAttribute('aria-invalid');
+      await expect(field).not.toHaveAttribute('aria-describedby');
+    }
+    expect(await snapshot(page)).toEqual(saved);
   });
 }
