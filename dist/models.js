@@ -122,6 +122,14 @@
       .mlm-trial-draws [role=status]{margin:.85rem 0}
       .mlm-trial-draws [role=status] p{margin:.25rem 0}
       .mlm-trial-draws table{font-size:.85rem}
+      .mlm-trial-frequency-comparison{margin:.85rem 0 1.25rem}
+      .mlm-trial-frequency-comparison table{table-layout:fixed}
+      .mlm-trial-frequency-comparison col:first-child{width:18%}
+      .mlm-trial-frequency-comparison col:nth-child(2){width:30%}
+      .mlm-trial-frequency-comparison tfoot{font-weight:700}
+      .mlm-trial-frequency-track{display:block;margin:.2rem .15rem 0;height:.35rem;border-radius:4px;background:#d5ddc8;overflow:hidden}
+      .mlm-trial-frequency-track span{display:block;height:100%;background:#3f6a52}
+      .mlm-trial-frequency-comparison td:nth-child(3) .mlm-trial-frequency-track span{background:#996932}
       .mlm-trial-simulation summary{cursor:pointer;padding:.25rem 0;font-weight:700}
       .mlm-trial-simulation .mlm{margin-top:.55rem}
       .mlm[data-solid=true] .mlm-art{touch-action:pan-y;cursor:grab;user-select:none}.mlm[data-solid=true] .mlm-art:active{cursor:grabbing}
@@ -1104,11 +1112,14 @@
     }
   }
   const trialExamples=[[4,5,6],[1,5,6],[1,2,3]].map(trialAssignment);
-  const differenceCounts=new Map();
-  for (const {differenceNumerator} of trialAssignments) {
-    differenceCounts.set(differenceNumerator,(differenceCounts.get(differenceNumerator)??0)+1);
+  function trialDifferenceCounts(assignments) {
+    const counts=new Map();
+    for (const {differenceNumerator} of assignments) {
+      counts.set(differenceNumerator,(counts.get(differenceNumerator)??0)+1);
+    }
+    return counts;
   }
-  const trialFrequencies=[...differenceCounts].sort(([a],[b])=>a-b);
+  const trialFrequencies=[...trialDifferenceCounts(trialAssignments)].sort(([a],[b])=>a-b);
 
   const trialTailRules={
     'two-sided':{
@@ -1183,8 +1194,18 @@
     return {draws,...trialTailCounts(draws),total:draws.length};
   }
 
+  function trialFrequencyComparison(reading,assignments) {
+    const counts=trialDifferenceCounts(assignments);
+    return {
+      exactTotal:reading.total, simulatedTotal:assignments.length,
+      bins:reading.frequencies.map(({numerator,frequency,inTail,tied})=>({numerator,exact:frequency,
+        simulated:counts.get(numerator)??0,inTail,tied}))
+    };
+  }
+
   window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
-    sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail};
+    sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail,
+    frequencyComparison:trialFrequencyComparison};
 
   function trialThirds(n,signed=false) {
     const sign=n<0?'−':signed&&n>0?'+':'';
@@ -1263,9 +1284,33 @@
     </table>`;
   }
 
+  function trialCountFraction(count,total) {
+    return `${count.toLocaleString('en-US')}/${total.toLocaleString('en-US')}`;
+  }
+
   function trialFraction(count,total) {
     const places=total===1000?3:2;
-    return `${count.toLocaleString('en-US')}/${total.toLocaleString('en-US')} = ${(count/total).toFixed(places)}`;
+    return `${trialCountFraction(count,total)} = ${(count/total).toFixed(places)}`;
+  }
+
+  function trialFrequencyCell(count,total) {
+    return `<td>${trialCountFraction(count,total)}
+      <span class="mlm-trial-frequency-track" aria-hidden="true"><span style="width:${100*count/total}%"></span></span></td>`;
+  }
+
+  function trialFrequencyTable({exactTotal,simulatedTotal,bins}) {
+    return `<p id="mlm-trial-frequency-scale">Bars share a 0% to 100% scale. A simulated zero can appear even when that difference has a positive exact chance.</p>
+    <table aria-describedby="mlm-trial-simulation-rule mlm-trial-frequency-scale">
+      <caption>Exact and simulated frequencies</caption>
+      <colgroup><col><col span="2"><col></colgroup>
+      <thead><tr><th scope="col">D</th><th scope="col">Exact<br>assignments</th><th scope="col">Simulated<br>draws</th><th scope="col">Counts?</th></tr></thead>
+      <tbody>${bins.map(({numerator,exact,simulated,inTail,tied})=>
+        `<tr data-in-tail="${inTail}"><th scope="row">${trialThirds(numerator,true)}</th>
+          ${trialFrequencyCell(exact,exactTotal)}${trialFrequencyCell(simulated,simulatedTotal)}
+          <td>${tied?'Yes (tie)':inTail?'Yes':'No'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td>${trialCountFraction(exactTotal,exactTotal)}</td>
+        <td>${trialCountFraction(simulatedTotal,simulatedTotal)}</td><td></td></tr></tfoot>
+    </table>`;
   }
 
   function trialDrawTrace(draws) {
@@ -1301,11 +1346,13 @@
       <div class="mlm-trial-draw-settings"></div>
       <p>Use the same seed to repeat the draws. A longer run with that seed starts with the same draws and adds more.</p>
       <div class="mlm-trial-proportion" role="status" aria-atomic="true"></div>
+      <div class="mlm-trial-frequency-comparison"></div>
       <div class="mlm-trial-trace"></div>
       <p>Different draws can give different estimates. A short run can miss every tail assignment and count zero even when the exact tail is positive.</p>`;
     distribution.after(simulation);
     const settings=simulation.querySelector('.mlm-trial-draw-settings');
     const summary=simulation.querySelector('[role=status]');
+    const comparison=simulation.querySelector('.mlm-trial-frequency-comparison');
     const trace=simulation.querySelector('.mlm-trial-trace');
     const seeds=[7,2], sampleSizes=[10,100,1000];
     let seed=seeds[0],count=sampleSizes[0];
@@ -1318,6 +1365,7 @@
       summary.innerHTML=`<p id="mlm-trial-simulation-rule">${trialRuleText(exact)}</p>
         <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.beyond} ${rule.counted[0].toLowerCase()}).</p>
         <p>Exact tail <strong>${trialFraction(exact.extreme,exact.total)}</strong> under random assignment and no effect.</p>`;
+      comparison.innerHTML=trialFrequencyTable(trialFrequencyComparison(exact,assignments));
       trace.innerHTML=trialDrawTrace(simulated.draws);
     }
 

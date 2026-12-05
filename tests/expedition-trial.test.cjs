@@ -88,6 +88,16 @@ test('the fixed ten-draw fixture reuses every assignment for each signed compari
       assert.equal(result.extreme, counts[example][ruleIndex]);
       assert.equal(result.atThreshold, tieCounts[example][ruleIndex]);
       assert.equal(result.beyond, result.extreme - result.atThreshold);
+      const exact = read(example, 0, direction);
+      const comparison = snapshot(model.frequencyComparison(exact, assignments));
+      assert.deepEqual([comparison.exactTotal, comparison.simulatedTotal], [20, 10]);
+      assert.deepEqual(comparison.bins.map(bin => bin.exact), [1, 1, 2, 3, 3, 3, 3, 2, 1, 1]);
+      assert.deepEqual(comparison.bins.map(bin => bin.simulated), [1, 1, 0, 1, 2, 1, 1, 1, 0, 2]);
+      const included = comparison.bins.filter(bin => bin.inTail);
+      assert.equal(included.reduce((sum, bin) => sum + bin.exact, 0), exact.extreme);
+      assert.equal(included.reduce((sum, bin) => sum + bin.simulated, 0), result.extreme);
+      assert.deepEqual(comparison.bins.filter(bin => bin.tied).map(bin => bin.numerator),
+        exact.frequencies.filter(bin => bin.tied).map(bin => bin.numerator));
       result.draws.forEach(({ assignment, inTail }, index) => {
         assert.strictEqual(assignment, assignments[index]);
         assert.equal(inTail, includes(assignment.differenceNumerator, d));
@@ -123,4 +133,27 @@ test('seeded samples repeat across visits and preserve their prefix as the run g
   assert.equal(read(0, 0).extreme, 2);
   assert.equal(model.simulatedTail(other, observedDifference(2), 'lower').extreme, 0);
   assert.equal(read(2, 0, 'lower').extreme, 1);
+});
+
+test('both seeds keep all ten bins and the correct denominator as the sample extends', () => {
+  const exact = read(2, 0, 'lower');
+  for (const seed of [7, 2]) {
+    const longest = snapshot(model.draw(seed, 1000));
+    for (const size of [10, 100, 1000]) {
+      const sample = snapshot(model.draw(seed, size));
+      assert.deepEqual(sample, longest.slice(0, size));
+      const { exactTotal, simulatedTotal, bins } = snapshot(model.frequencyComparison(exact, sample));
+      assert.equal(bins.length, 10);
+      assert.equal(exactTotal, 20);
+      assert.equal(simulatedTotal, size);
+      assert.equal(bins.reduce((sum, bin) => sum + bin.exact, 0), exactTotal);
+      assert.equal(bins.reduce((sum, bin) => sum + bin.simulated, 0), simulatedTotal);
+      for (const { numerator, simulated } of bins) {
+        assert.equal(simulated, sample.filter(draw => draw.differenceNumerator === numerator).length);
+      }
+      if (seed === 2 && size === 10) {
+        assert.deepEqual(bins[0], { numerator: -9, exact: 1, simulated: 0, inTail: true, tied: true });
+      }
+    }
+  }
 });

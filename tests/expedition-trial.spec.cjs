@@ -10,6 +10,29 @@ const xp = page => page.getByRole('group', { name: 'Experience earned' });
 const explorer = page => page.getByRole('region', { name: 'Expedition Trial randomization' });
 const simulation = page => page.getByRole('region', { name: 'Expedition Trial simulation' });
 const signedPlot = page => explorer(page).getByRole('img', { name: 'Signed assignment dot plot' });
+const frequencyTable = page => simulation(page).getByRole('table', { name: 'Exact and simulated frequencies' });
+const frequencyRows = table => table.locator('tbody tr').evaluateAll(nodes => nodes.map(row => {
+  const cells = Array.from(row.cells, cell => cell.textContent.trim());
+  const bars = Array.from(row.querySelectorAll('.mlm-trial-frequency-track'), track => ({
+    track: track.getBoundingClientRect().width,
+    fill: track.firstElementChild.getBoundingClientRect().width,
+  }));
+  return { cells, bars };
+}));
+const signedBins = ['−3', '−7/3', '−5/3', '−1', '−1/3', '+1/3', '+1', '+5/3', '+7/3', '+3'];
+const exactFrequencies = [1, 1, 2, 3, 3, 3, 3, 2, 1, 1];
+const seededFrequencies = {
+  7: {
+    10: [1, 1, 1, 1, 4, 1, 0, 0, 0, 1],
+    100: [6, 4, 5, 16, 25, 14, 15, 6, 3, 6],
+    1000: [64, 53, 110, 160, 150, 139, 127, 97, 46, 54],
+  },
+  2: {
+    10: [0, 0, 1, 2, 1, 2, 1, 3, 0, 0],
+    100: [5, 1, 8, 17, 12, 14, 25, 12, 4, 2],
+    1000: [51, 43, 96, 150, 153, 168, 153, 92, 41, 53],
+  },
+};
 
 function numeratorInThirds(value) {
   const [numerator, denominator] = value.replace('−', '-').split('/').map(Number);
@@ -221,6 +244,7 @@ for (const input of ['keyboard', 'touch']) {
     const seed = button(lab.getByRole('group', { name: 'Starting seed' }), 'Seed 2');
     const draws = button(lab.getByRole('group', { name: 'Number of draws' }), '100 draws');
     const table = explorer(page).getByRole('table', { name: 'Signed differences from all 20 assignments' });
+    const histogram = frequencyTable(page);
     const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
     const plot = signedPlot(page);
     const rows = grid => grid.locator('tbody tr').evaluateAll(nodes => nodes.map(row => Array.from(row.cells, cell => cell.textContent)));
@@ -233,6 +257,7 @@ for (const input of ['keyboard', 'touch']) {
     await activate(page, draws, touch);
     const assignmentIds = (await rows(trace)).map(row => row.slice(0, 4));
     const frequencies = (await rows(table)).map(row => row.slice(0, 2));
+    const fixedFrequencies = (await frequencyRows(histogram)).map(row => row.cells.slice(0, 3));
     const coordinates = (await plotDots(plot)).map(({ numerator, x, y }) => ({ numerator, x, y }));
     const ticks = await plot.locator('[data-tick]').evaluateAll(nodes => nodes.map(node => {
       const label = node.querySelector('text');
@@ -277,6 +302,12 @@ for (const input of ['keyboard', 'touch']) {
         const classified = await rows(table);
         expect(classified.map(row => row.slice(0, 2))).toEqual(frequencies);
         expect(classified.filter(row => row[3] === 'Yes').reduce((sum, row) => sum + Number(row[1]), 0)).toBe(example.exact[i]);
+        const compared = (await frequencyRows(histogram)).map(row => row.cells);
+        expect(compared.map(row => row.slice(0, 3))).toEqual(fixedFrequencies);
+        expect(compared.map(row => row[3])).toEqual(classified.map(row => row[2] === 'At threshold' ? 'Yes (tie)' : row[3]));
+        const counted = compared.filter(row => row[3].startsWith('Yes'));
+        expect(counted.reduce((sum, row) => sum + parseInt(row[1], 10), 0)).toBe(example.exact[i]);
+        expect(counted.reduce((sum, row) => sum + parseInt(row[2], 10), 0)).toBe(example.simulated[i]);
         const dots = await plotDots(plot);
         expect(dots).toHaveLength(20);
         expect(dots.map(({ numerator, x, y }) => ({ numerator, x, y }))).toEqual(coordinates);
@@ -313,12 +344,59 @@ for (const input of ['keyboard', 'touch']) {
     await activate(page, button(lab, '10 draws'), touch);
     await expect(status).toContainText('Simulated tail 0/10 = 0.00');
     await expect(status).toContainText('Exact tail 1/20 = 0.05');
+    await expect(histogram.getByRole('row', { name: '−3 1/20 0/10 Yes (tie)', exact: true })).toBeVisible();
     await expect(plot).toHaveAccessibleDescription(/1 of 20 assignments count\. Included ties at D = −3 \(1 assignment\)/);
     expect((await rows(trace)).map(row => row.slice(0, 4))).toEqual(assignmentIds);
     await expect(exact).toContainText('Observed A − B = 2 − 5 = −3');
     await expect(explorer(page).getByRole('slider', { name: 'Reshuffle assignment' })).toHaveValue('2');
     expect(await save(page)).toEqual(original);
     await expect(xp(page)).toHaveText('0 XP');
+  });
+
+  test('paired frequencies and draw prefixes survive changing settings and reopening by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const lab = simulation(page);
+    const table = frequencyTable(page);
+    const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const choose = name => activate(page, button(lab, name), touch);
+    const firstTraces = new Map();
+
+    async function checkSamples() {
+      await expect(table).toHaveAccessibleDescription(/Bars share a 0% to 100% scale/);
+      for (const seed of [7, 2]) {
+        await choose('Seed ' + seed);
+        for (const size of [10, 100, 1000]) {
+          const sizeLabel = size.toLocaleString('en-US');
+          await choose(sizeLabel + ' draws');
+          const rows = await frequencyRows(table);
+          expect(rows).toHaveLength(10);
+          for (const [i, { cells, bars }] of rows.entries()) {
+            const count = seededFrequencies[seed][size][i];
+            expect(cells.slice(0, 3)).toEqual([signedBins[i], exactFrequencies[i] + '/20', count + '/' + sizeLabel]);
+            expect(bars[0].track).toBeGreaterThan(30);
+            expect(bars[0].track).toBe(bars[1].track);
+            expect(bars[0].fill / bars[0].track).toBeCloseTo(exactFrequencies[i] / 20, 3);
+            expect(bars[1].fill / bars[1].track).toBeCloseTo(count / size, 3);
+          }
+          await expect(table.locator('tfoot td').nth(1)).toHaveText(sizeLabel + '/' + sizeLabel);
+          const assignments = await trace.locator('tbody tr').evaluateAll(nodes => nodes.map(row => row.cells[1].textContent));
+          expect(assignments).toHaveLength(10);
+          if (!firstTraces.has(seed)) firstTraces.set(seed, assignments);
+          else expect(assignments).toEqual(firstTraces.get(seed));
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        }
+      }
+    }
+
+    await activate(page, button(page, 'Explore'), touch);
+    const original = await save(page);
+    await checkSamples();
+    expect(firstTraces.get(7)).not.toEqual(firstTraces.get(2));
+    await page.reload();
+    await activate(page, button(page, 'Explore'), touch);
+    await checkSamples();
+    expect(await save(page)).toEqual(original);
   });
 }
 
