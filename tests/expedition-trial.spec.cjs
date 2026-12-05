@@ -9,6 +9,18 @@ const button = (page, name) => page.getByRole('button', { name, exact: typeof na
 const xp = page => page.getByRole('group', { name: 'Experience earned' });
 const explorer = page => page.getByRole('region', { name: 'Expedition Trial randomization' });
 const simulation = page => page.getByRole('region', { name: 'Expedition Trial simulation' });
+const signedPlot = page => explorer(page).getByRole('img', { name: 'Signed assignment dot plot' });
+
+function numeratorInThirds(value) {
+  const [numerator, denominator] = value.replace('−', '-').split('/').map(Number);
+  return denominator ? numerator : 3 * numerator;
+}
+
+const plotDots = plot => plot.locator('[data-assignment-dot]').evaluateAll(nodes => nodes.map(node => {
+  const { e: x, f: y } = node.transform.baseVal.getItem(0).matrix;
+  return { numerator: Number(node.dataset.numerator), x, y, counted: node.dataset.inTail === 'true',
+    tied: node.dataset.tied === 'true', shape: node.firstElementChild.localName, fill: node.firstElementChild.getAttribute('fill') };
+}));
 
 async function tabTo(page, control) {
   for (let i = 0; i < 44 && !(await control.evaluate(node => node === document.activeElement)); i++) {
@@ -197,7 +209,7 @@ for (const input of ['keyboard', 'touch']) {
     expect(await save(page)).toEqual(saved);
   });
 
-  test('all three signed examples reclassify the same draws by ' + input + ' at 390 px', async ({ page }) => {
+  test('all three signed examples reclassify the dot plot and same draws by ' + input + ' at 390 px', async ({ page }) => {
     const touch = input === 'touch';
     await page.goto('/#lesson/' + id);
     await activate(page, button(page, 'Explore'), touch);
@@ -210,16 +222,35 @@ for (const input of ['keyboard', 'touch']) {
     const draws = button(lab.getByRole('group', { name: 'Number of draws' }), '100 draws');
     const table = explorer(page).getByRole('table', { name: 'Signed differences from all 20 assignments' });
     const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const plot = signedPlot(page);
     const rows = grid => grid.locator('tbody tr').evaluateAll(nodes => nodes.map(row => Array.from(row.cells, cell => cell.textContent)));
     const original = await save(page);
     await expect(button(directions, 'Two-sided')).toHaveAttribute('aria-pressed', 'true');
     await expect(exact).toContainText('before seeing the outcomes');
-    await expect(exact).toContainText('Both one-sided rules count ties at d');
+    await expect(plot).toBeVisible();
     await activate(page, button(page, 'Next reshuffle'), touch);
     await activate(page, seed, touch);
     await activate(page, draws, touch);
     const assignmentIds = (await rows(trace)).map(row => row.slice(0, 4));
     const frequencies = (await rows(table)).map(row => row.slice(0, 2));
+    const coordinates = (await plotDots(plot)).map(({ numerator, x, y }) => ({ numerator, x, y }));
+    const ticks = await plot.locator('[data-tick]').evaluateAll(nodes => nodes.map(node => {
+      const label = node.querySelector('text');
+      return [Number(node.dataset.tick), label.textContent, Number(label.getAttribute('x'))];
+    }));
+    expect(ticks).toHaveLength(11);
+    const zero = ticks.find(([numerator]) => numerator === 0);
+    expect(zero[1]).toBe('0');
+    for (const [numerator, , x] of ticks) expect(Math.sign(x - zero[2])).toBe(Math.sign(numerator));
+    for (const { numerator, x } of coordinates) expect(x).toBeCloseTo(ticks.find(tick => tick[0] === numerator)[2]);
+    const labelBounds = await plot.locator('[data-tick] text').evaluateAll(nodes => nodes.map(node => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }).sort((a, b) => a.left - b.left));
+    for (const [index, bounds] of labelBounds.slice(1).entries()) {
+      const previous = labelBounds[index];
+      expect(previous.right <= bounds.left || previous.bottom <= bounds.top || bounds.bottom <= previous.top).toBe(true);
+    }
 
     const examples = [
       { name: 'A = [4, 5, 6]', d: '+3', exact: [1, 20, 2], simulated: [2, 100, 7] },
@@ -246,6 +277,30 @@ for (const input of ['keyboard', 'touch']) {
         const classified = await rows(table);
         expect(classified.map(row => row.slice(0, 2))).toEqual(frequencies);
         expect(classified.filter(row => row[3] === 'Yes').reduce((sum, row) => sum + Number(row[1]), 0)).toBe(example.exact[i]);
+        const dots = await plotDots(plot);
+        expect(dots).toHaveLength(20);
+        expect(dots.map(({ numerator, x, y }) => ({ numerator, x, y }))).toEqual(coordinates);
+        expect(dots.filter(dot => dot.counted)).toHaveLength(example.exact[i]);
+        for (const [difference, count, relation, included] of classified) {
+          const stack = dots.filter(dot => dot.numerator === numeratorInThirds(difference));
+          expect(stack).toHaveLength(Number(count));
+          expect(new Set(stack.map(dot => dot.y)).size).toBe(Number(count));
+          for (const dot of stack) {
+            expect(dot.tied).toBe(relation === 'At threshold');
+            expect(dot.counted).toBe(included === 'Yes');
+            expect(dot.shape).toBe(dot.tied ? 'path' : 'circle');
+            expect(dot.fill === 'none').toBe(!dot.counted);
+          }
+        }
+        const d = numeratorInThirds(example.d);
+        const boundary = direction === 'Two-sided' ? [-Math.abs(d), Math.abs(d)] : [d];
+        expect(await plot.locator('[data-boundary]').evaluateAll(nodes => nodes.map(node => Number(node.dataset.boundary)))).toEqual(boundary);
+        const ties = classified.filter(row => row[2] === 'At threshold')
+          .map(([difference, n]) => `D = ${difference} (${n} assignment${n === '1' ? '' : 's'})`).join(' and ');
+        await expect(plot).toHaveAccessibleDescription('Each dot is one assignment. ' + rule + ' '
+          + example.exact[i] + ' of 20 assignments count. Included ties at ' + ties + '.');
+        const both = example.exact[0] + example.exact[1] - 20;
+        await expect(explorer(page).locator('.mlm-trial-overlap')).toContainText(`at D = ${example.d}, so ${example.exact[0]} + ${example.exact[1]} = 20 + ${both}`);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         const sampleRows = await rows(trace);
         expect(sampleRows.map(row => row.slice(0, 4))).toEqual(assignmentIds);
@@ -254,6 +309,12 @@ for (const input of ['keyboard', 'touch']) {
         await expect(draws).toHaveAttribute('aria-pressed', 'true');
       }
     }
+    await activate(page, button(directions, 'Lower'), touch);
+    await activate(page, button(lab, '10 draws'), touch);
+    await expect(status).toContainText('Simulated tail 0/10 = 0.00');
+    await expect(status).toContainText('Exact tail 1/20 = 0.05');
+    await expect(plot).toHaveAccessibleDescription(/1 of 20 assignments count\. Included ties at D = −3 \(1 assignment\)/);
+    expect((await rows(trace)).map(row => row.slice(0, 4))).toEqual(assignmentIds);
     await expect(exact).toContainText('Observed A − B = 2 − 5 = −3');
     await expect(explorer(page).getByRole('slider', { name: 'Reshuffle assignment' })).toHaveValue('2');
     expect(await save(page)).toEqual(original);
@@ -280,6 +341,7 @@ test('a saved second Expedition Trial question survives the exact lab and simula
   await activate(page, button(sim, 'Seed 2'), false);
   await activate(page, button(sim, '100 draws'), false);
   await expect(sim.getByRole('status')).toContainText('Simulated tail 5/100 = 0.05');
+  await expect(signedPlot(page)).toHaveAccessibleDescription(/Lower rule D ≤ d with observed d = −3/);
   await expect(xp(page)).toHaveText('50 XP');
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });
   await activate(page, button(page, 'Start challenge'), false);

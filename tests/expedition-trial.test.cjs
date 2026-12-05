@@ -121,4 +121,6 @@ test('seeded samples repeat across visits and preserve their prefix as the run g
   assert.notDeepEqual(snapshot(other), prefix);
   assert.equal(model.simulatedTail(other, observedDifference(0)).extreme, 0);
   assert.equal(read(0, 0).extreme, 2);
+  assert.equal(model.simulatedTail(other, observedDifference(2), 'lower').extreme, 0);
+  assert.equal(read(2, 0, 'lower').extreme, 1);
 });

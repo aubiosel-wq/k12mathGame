@@ -111,6 +111,12 @@
       .mlm-trial-distribution tfoot{font-weight:700}
       .mlm-trial-distribution p{margin:0 0 .6rem}
       .mlm-trial-distribution th:first-child{white-space:nowrap}
+      .mlm-trial-dot-plot{margin:0 0 .85rem;padding-bottom:.25rem;border-bottom:1px solid #cdd5bb}
+      .mlm-trial-dot-plot figcaption{font:700 1.15rem var(--serif,Georgia,serif)}
+      .mlm-trial-dot-chart{display:block;width:100%;height:auto}
+      .mlm-trial-dot-key{display:flex;flex-wrap:wrap;gap:.3rem .75rem;list-style:none;margin:.25rem 0 .7rem;padding:0;font-size:.83rem}
+      .mlm-trial-dot-key li{display:flex;align-items:center;gap:.25rem}
+      .mlm-trial-dot-key svg{width:1rem;height:1rem;flex:none}
       .mlm-trial-draws h3{margin:0 0 .45rem;font:700 1.2rem var(--serif,Georgia,serif)}
       .mlm-trial-draws p{margin:.55rem 0}
       .mlm-trial-draws [role=status]{margin:.85rem 0}
@@ -1200,6 +1206,51 @@
     return `${label} rule ${formula} with observed d = ${trialThirds(observed.differenceNumerator,true)}.`;
   }
 
+  function trialDotMark({inTail,tied}) {
+    if (tied) return path('M 0,-8 L 8,0 L 0,8 L -8,0 Z',colors.ink,1.4,'#e3b66d');
+    return circle(0,0,6,inTail?colors.green:'none',colors.ink,1.5);
+  }
+
+  function trialDotPlot(reading,upper,lower) {
+    const {frequencies,extreme,total,observed}=reading;
+    const signed=trialThirds(observed.differenceNumerator,true);
+    const min=frequencies[0].numerator, max=frequencies.at(-1).numerator;
+    const x=n=>20+(n-min)*320/(max-min);
+    const axis=95;
+    const boundaries=frequencies.filter(row=>row.tied);
+    const guides=boundaries.map(({numerator})=>
+      `<g data-boundary="${numerator}">${path(`M ${x(numerator)},25 V ${axis}`,'#956525',1.5,'none','stroke-dasharray="4 3"')}</g>`).join('');
+    const ticks=[...frequencies.map(row=>row.numerator),0].map(numerator=>{
+      const left=x(numerator), isZero=numerator===0;
+      const top=isZero?axis-7:axis-4, bottom=isZero?axis+14:axis+4;
+      return `<g data-tick="${numerator}">${path(`M ${left},${top} V ${bottom}`,colors.ink,1.3)}
+        ${label(left,isZero?130:113,trialThirds(numerator,true),13.5)}</g>`;
+    }).join('');
+    const dots=frequencies.map(row=>array(row.frequency,index=>
+      `<g data-assignment-dot data-numerator="${row.numerator}" data-in-tail="${row.inTail}" data-tied="${row.tied}"
+        transform="translate(${x(row.numerator)},${axis-18-index*18})">${trialDotMark(row)}</g>`)).join('');
+    const ties=boundaries.map(({numerator,frequency})=>
+      `D = ${trialThirds(numerator,true)} (${plural(frequency,'assignment')})`).join(' and ');
+    const key=[
+      {name:'Outside tail',inTail:false,tied:false},
+      {name:'Counted',inTail:true,tied:false},
+      {name:'Boundary tie (counts)',inTail:true,tied:true}
+    ];
+    return `<figure class="mlm-trial-dot-plot">
+      <figcaption id="mlm-trial-plot-title">Signed assignment dot plot</figcaption>
+      <svg class="mlm-trial-dot-chart" viewBox="0 0 360 142" role="img" focusable="false"
+        aria-labelledby="mlm-trial-plot-title" aria-describedby="mlm-trial-plot-summary">
+        ${guides}${path(`M 15,${axis} H 345`,colors.ink,1.5)}${ticks}${dots}
+      </svg>
+      <ul class="mlm-trial-dot-key" aria-label="Dot symbols">${key.map(mark=>
+        `<li><svg viewBox="-10 -10 20 20" aria-hidden="true" focusable="false">${trialDotMark(mark)}</svg>${mark.name}</li>`).join('')}</ul>
+      <p id="mlm-trial-plot-summary">Each dot is one assignment. ${trialRuleText(reading)} <strong>${extreme} of ${total} assignments count.</strong>
+        Included ties at ${ties}.</p>
+      <p class="mlm-trial-overlap">The upper and lower rules together cover all ${total} assignments. Both include the
+        ${plural(upper.atThreshold,'assignment')} at D = ${signed}, so <strong>${upper.extreme} + ${lower.extreme} = ${total} + ${upper.atThreshold}</strong>.</p>
+    </figure>`;
+  }
+
   function trialDistribution(reading) {
     const {frequencies,total}=reading;
     return `<p id="mlm-trial-distribution-rule">${trialRuleText(reading)}</p>
@@ -1294,7 +1345,7 @@
     observed.setAttribute('aria-label','Observed assignment result');
     observed.innerHTML=`<div class="mlm-trial-observed-settings"></div>
       <p>Choose a direction that matches the research question before seeing the outcomes. Upper asks if A scores higher, lower asks if A scores lower, and two-sided asks if scores differ either way.</p>
-      <p>D is the reshuffled mean difference A − B. The observed difference is d. Both one-sided rules count ties at d, so their tallies can overlap.</p>
+      <p>D is the reshuffled mean difference A − B. The observed difference is d.</p>
       <div class="mlm-trial-observed-result" aria-live="polite" aria-atomic="true"></div>`;
     const settings=observed.querySelector('.mlm-trial-observed-settings');
     const result=observed.querySelector('.mlm-trial-observed-result');
@@ -1316,7 +1367,8 @@
         <p class="mlm-trial-proportion">${rule.label} tail <strong>${trialFraction(extreme,total)}</strong> under random assignment and no effect.</p>
         <p>${plural(atThreshold,'assignment')} ${atThreshold===1?'is':'are'} exactly at the threshold, with ${equalDifferences.length===1?'difference':'differences'} ${equalDifferences.join(' and ')}.
         ${plural(beyond,'assignment')} ${beyond===1?'is':'are'} ${rule.counted[0].toLowerCase()}.</p>`;
-      distribution.innerHTML=trialDistribution(reading);
+      distribution.innerHTML=trialDotPlot(reading,trialReading(example,reshuffle,'upper'),trialReading(example,reshuffle,'lower'))
+        +trialDistribution(reading);
       classifySimulation(reading);
     }
     function drawReshuffle(animate=false) {
