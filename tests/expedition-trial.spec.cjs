@@ -152,7 +152,7 @@ for (const input of ['keyboard', 'touch']) {
     const first = await rows();
     expect(first.map(row => row[1])).toEqual(['1, 2, 4', '1, 2, 5', '1, 4, 5', '1, 3, 6', '4, 5, 6',
       '2, 3, 5', '1, 2, 3', '2, 4, 5', '1, 3, 6', '1, 3, 5']);
-    expect(first[0]).toEqual(['1', '1, 2, 4', '3, 5, 6', '−7/3', 'No']);
+    expect(first[0]).toEqual(['1', '1, 2, 4', '3, 5, 6', '−7/3', 'No (closer)']);
     expect(first.filter(row => row[4] === 'Yes (tie)').map(row => row[3])).toEqual(['+3', '−3']);
 
     await choose('100 draws');
@@ -162,14 +162,14 @@ for (const input of ['keyboard', 'touch']) {
     await expect(status).toContainText('Simulated tail 118/1,000 = 0.118');
     expect(await rows()).toEqual(first);
     await activate(page, button(page, 'A = [1, 5, 6]'), touch);
-    await expect(status).toContainText('Observed threshold |A − B| = 1');
+    await expect(status).toContainText('Two-sided rule |D| ≥ |d| with observed d = +1');
     await expect(status).toContainText('Simulated tail 711/1,000 = 0.711');
     await expect(status).toContainText('Exact tail 14/20 = 0.70');
     await expect(distribution.getByRole('row', { name: '−1 3 At threshold' })).toBeVisible();
     const reclassified = await rows();
     expect(reclassified.map(row => row.slice(0, 4))).toEqual(first.map(row => row.slice(0, 4)));
     expect(reclassified[9][4]).toBe('Yes (tie)');
-    expect(reclassified[0][4]).toBe('Yes');
+    expect(reclassified[0][4]).toBe('Yes (farther)');
 
     await choose('Seed 2');
     await expect(status).toContainText('Simulated tail 679/1,000 = 0.679');
@@ -182,7 +182,7 @@ for (const input of ['keyboard', 'touch']) {
     await expect(status).toContainText('Simulated tail 0/10 = 0.00');
     await expect(status).toContainText('Exact tail 2/20 = 0.10');
     await expect(lab).toContainText('count zero even when the exact tail is positive');
-    expect((await rows()).every(row => row[4] === 'No')).toBe(true);
+    expect((await rows()).every(row => row[4] === 'No (closer)')).toBe(true);
     expect(await save(page)).toEqual(saved);
     await expect(xp(page)).toHaveText('0 XP');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -195,6 +195,69 @@ for (const input of ['keyboard', 'touch']) {
     await expect(status).toContainText('Simulated tail 679/1,000 = 0.679');
     expect(await rows()).toEqual(other);
     expect(await save(page)).toEqual(saved);
+  });
+
+  test('all three signed examples reclassify the same draws by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    await activate(page, button(page, 'Explore'), touch);
+    const exact = explorer(page).getByRole('region', { name: 'Observed assignment result' });
+    const choices = exact.getByRole('group', { name: 'Observed assignment' });
+    const directions = exact.getByRole('group', { name: 'Tail direction' });
+    const lab = simulation(page);
+    const status = lab.getByRole('status');
+    const seed = button(lab.getByRole('group', { name: 'Starting seed' }), 'Seed 2');
+    const draws = button(lab.getByRole('group', { name: 'Number of draws' }), '100 draws');
+    const table = explorer(page).getByRole('table', { name: 'Signed differences from all 20 assignments' });
+    const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const rows = grid => grid.locator('tbody tr').evaluateAll(nodes => nodes.map(row => Array.from(row.cells, cell => cell.textContent)));
+    const original = await save(page);
+    await expect(button(directions, 'Two-sided')).toHaveAttribute('aria-pressed', 'true');
+    await expect(exact).toContainText('before seeing the outcomes');
+    await expect(exact).toContainText('Both one-sided rules count ties at d');
+    await activate(page, button(page, 'Next reshuffle'), touch);
+    await activate(page, seed, touch);
+    await activate(page, draws, touch);
+    const assignmentIds = (await rows(trace)).map(row => row.slice(0, 4));
+    const frequencies = (await rows(table)).map(row => row.slice(0, 2));
+
+    const examples = [
+      { name: 'A = [4, 5, 6]', d: '+3', exact: [1, 20, 2], simulated: [2, 100, 7] },
+      { name: 'A = [1, 5, 6]', d: '+1', exact: [7, 16, 14], simulated: [43, 82, 74] },
+      { name: 'A = [1, 2, 3]', d: '−3', exact: [20, 1, 2], simulated: [100, 5, 7] },
+    ];
+    const labels = [['Upper', 'D ≥ d'], ['Lower', 'D ≤ d'], ['Two-sided', '|D| ≥ |d|']];
+    for (const example of examples) {
+      await activate(page, button(choices, example.name), touch);
+      await expect(button(choices, example.name)).toHaveAttribute('aria-pressed', 'true');
+      for (const [i, [direction, formula]] of labels.entries()) {
+        const choice = button(directions, direction);
+        await activate(page, choice, touch);
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
+        const exactResult = example.exact[i] + '/20 = ' + (example.exact[i] / 20).toFixed(2);
+        const simulatedResult = example.simulated[i] + '/100 = ' + (example.simulated[i] / 100).toFixed(2);
+        const rule = direction + ' rule ' + formula + ' with observed d = ' + example.d + '.';
+        await expect(exact).toContainText(direction + ' tail ' + exactResult);
+        await expect(status).toContainText(rule);
+        await expect(status).toContainText('Exact tail ' + exactResult);
+        await expect(status).toContainText('Simulated tail ' + simulatedResult);
+        await expect(table).toHaveAccessibleDescription(rule);
+        await expect(trace).toHaveAccessibleDescription(rule);
+        const classified = await rows(table);
+        expect(classified.map(row => row.slice(0, 2))).toEqual(frequencies);
+        expect(classified.filter(row => row[3] === 'Yes').reduce((sum, row) => sum + Number(row[1]), 0)).toBe(example.exact[i]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        const sampleRows = await rows(trace);
+        expect(sampleRows.map(row => row.slice(0, 4))).toEqual(assignmentIds);
+        if (example.d === '+1') expect(sampleRows[1][4]).toBe('Yes (tie)');
+        await expect(seed).toHaveAttribute('aria-pressed', 'true');
+        await expect(draws).toHaveAttribute('aria-pressed', 'true');
+      }
+    }
+    await expect(exact).toContainText('Observed A − B = 2 − 5 = −3');
+    await expect(explorer(page).getByRole('slider', { name: 'Reshuffle assignment' })).toHaveValue('2');
+    expect(await save(page)).toEqual(original);
+    await expect(xp(page)).toHaveText('0 XP');
   });
 }
 
@@ -210,12 +273,13 @@ test('a saved second Expedition Trial question survives the exact lab and simula
   await expect(second).toBeVisible();
   await expect(xp(page)).toHaveText('50 XP');
   await activate(page, button(page, 'Explore'), false);
-  await activate(page, button(page, 'A = [1, 5, 6]'), false);
+  await activate(page, button(page, 'A = [1, 2, 3]'), false);
+  await activate(page, button(page, 'Lower'), false);
   await activate(page, button(page, 'Next reshuffle'), false);
   const sim = simulation(page);
   await activate(page, button(sim, 'Seed 2'), false);
   await activate(page, button(sim, '100 draws'), false);
-  await expect(sim.getByRole('status')).toContainText('Simulated tail 74/100 = 0.74');
+  await expect(sim.getByRole('status')).toContainText('Simulated tail 5/100 = 0.05');
   await expect(xp(page)).toHaveText('50 XP');
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });
   await activate(page, button(page, 'Start challenge'), false);

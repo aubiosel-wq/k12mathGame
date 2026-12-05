@@ -109,6 +109,8 @@
       .mlm-trial th,.mlm-trial td{padding:.32rem .2rem;border-bottom:1px solid #cdd5bb}
       .mlm-trial thead th,.mlm-trial tr[data-in-tail=true]{background:#e5edd7}
       .mlm-trial-distribution tfoot{font-weight:700}
+      .mlm-trial-distribution p{margin:0 0 .6rem}
+      .mlm-trial-distribution th:first-child{white-space:nowrap}
       .mlm-trial-draws h3{margin:0 0 .45rem;font:700 1.2rem var(--serif,Georgia,serif)}
       .mlm-trial-draws p{margin:.55rem 0}
       .mlm-trial-draws [role=status]{margin:.85rem 0}
@@ -1095,31 +1097,52 @@
       }
     }
   }
-  const trialExamples=[[4,5,6],[1,5,6]].map(trialAssignment);
+  const trialExamples=[[4,5,6],[1,5,6],[1,2,3]].map(trialAssignment);
   const differenceCounts=new Map();
   for (const {differenceNumerator} of trialAssignments) {
     differenceCounts.set(differenceNumerator,(differenceCounts.get(differenceNumerator)??0)+1);
   }
   const trialFrequencies=[...differenceCounts].sort(([a],[b])=>a-b);
 
-  function trialTailRelation(numerator,threshold) {
-    const distance=Math.abs(numerator);
-    if (distance===threshold) return 'At threshold';
-    return distance>threshold?'Farther away':'Closer';
+  const trialTailRules={
+    'two-sided':{
+      label:'Two-sided',formula:'|D| ≥ |d|',margin:(draw,observed)=>Math.abs(draw)-Math.abs(observed),
+      counted:['Farther away','farther'],excluded:['Closer','closer']
+    },
+    upper:{
+      label:'Upper',formula:'D ≥ d',margin:(draw,observed)=>draw-observed,
+      counted:['Above d','above'],excluded:['Below d','below']
+    },
+    lower:{
+      label:'Lower',formula:'D ≤ d',margin:(draw,observed)=>observed-draw,
+      counted:['Below d','below'],excluded:['Above d','above']
+    }
+  };
+
+  function trialTailDecision(numerator,observed,rule) {
+    // All differences use thirds, so the comparisons include ties exactly.
+    const margin=rule.margin(numerator,observed);
+    if (margin===0) return {inTail:true,tied:true,relation:'At threshold',reason:'tie'};
+    const inTail=margin>0;
+    const [relation,reason]=inTail?rule.counted:rule.excluded;
+    return {inTail,tied:false,relation,reason};
   }
 
-  function trialReading(example,reshuffle) {
-    const observed=trialExamples[example];
-    const threshold=Math.abs(observed.differenceNumerator);
-    let atThreshold=0,farther=0;
-    const frequencies=trialFrequencies.map(([numerator,frequency])=>{
-      const relation=trialTailRelation(numerator,threshold);
-      if (relation==='At threshold') atThreshold+=frequency;
-      if (relation==='Farther away') farther+=frequency;
-      return {numerator,frequency,inTail:relation!=='Closer',relation};
-    });
-    return {observed,reshuffled:trialAssignments[reshuffle],threshold,frequencies,atThreshold,farther,
-      extreme:atThreshold+farther,total:trialAssignments.length};
+  function trialTailCounts(rows) {
+    let atThreshold=0,extreme=0;
+    for (const {inTail,tied,frequency=1} of rows) {
+      if (tied) atThreshold+=frequency;
+      if (inTail) extreme+=frequency;
+    }
+    return {atThreshold,beyond:extreme-atThreshold,extreme};
+  }
+
+  function trialReading(example,reshuffle,direction='two-sided') {
+    const observed=trialExamples[example], rule=trialTailRules[direction];
+    const frequencies=trialFrequencies.map(([numerator,frequency])=>({numerator,frequency,
+      ...trialTailDecision(numerator,observed.differenceNumerator,rule)}));
+    return {observed,reshuffled:trialAssignments[reshuffle],direction,frequencies,
+      ...trialTailCounts(frequencies),total:trialAssignments.length};
   }
 
   function trialRandomWords(seed) {
@@ -1148,15 +1171,10 @@
     return sampleTrialAssignments(count,trialRandomWords(seed));
   }
 
-  function trialSimulatedTail(assignments,threshold) {
-    let atThreshold=0,farther=0;
-    const draws=assignments.map(assignment=>{
-      const relation=trialTailRelation(assignment.differenceNumerator,threshold);
-      if (relation==='At threshold') atThreshold++;
-      if (relation==='Farther away') farther++;
-      return {assignment,relation,inTail:relation!=='Closer'};
-    });
-    return {draws,atThreshold,farther,extreme:atThreshold+farther,total:draws.length};
+  function trialSimulatedTail(assignments,observed,direction='two-sided') {
+    const rule=trialTailRules[direction];
+    const draws=assignments.map(assignment=>({assignment,...trialTailDecision(assignment.differenceNumerator,observed,rule)}));
+    return {draws,...trialTailCounts(draws),total:draws.length};
   }
 
   window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
@@ -1177,13 +1195,20 @@
       </div>`).join('')}</div>`;
   }
 
-  function trialDistribution({frequencies,total}) {
-    return `<table>
+  function trialRuleText({observed,direction}) {
+    const {label,formula}=trialTailRules[direction];
+    return `${label} rule ${formula} with observed d = ${trialThirds(observed.differenceNumerator,true)}.`;
+  }
+
+  function trialDistribution(reading) {
+    const {frequencies,total}=reading;
+    return `<p id="mlm-trial-distribution-rule">${trialRuleText(reading)}</p>
+    <table aria-describedby="mlm-trial-distribution-rule">
       <caption>Signed differences from all ${total} assignments</caption>
-      <thead><tr><th scope="col">A − B</th><th scope="col">Frequency</th><th scope="col">Relative to threshold</th></tr></thead>
+      <thead><tr><th scope="col">A − B</th><th scope="col">Frequency</th><th scope="col">Relative to threshold</th><th scope="col">Counts?</th></tr></thead>
       <tbody>${frequencies.map(({numerator,frequency,inTail,relation})=>
-        `<tr data-in-tail="${inTail}"><th scope="row">${trialThirds(numerator,true)}</th><td>${frequency}</td><td>${relation}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">Total</th><td>${total}</td><td></td></tr></tfoot>
+        `<tr data-in-tail="${inTail}"><th scope="row">${trialThirds(numerator,true)}</th><td>${frequency}</td><td>${relation}</td><td>${inTail?'Yes':'No'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td>${total}</td><td></td><td></td></tr></tfoot>
     </table>`;
   }
 
@@ -1194,13 +1219,26 @@
 
   function trialDrawTrace(draws) {
     const trace=draws.slice(0,10);
-    return `<table>
+    return `<table aria-describedby="mlm-trial-simulation-rule">
       <caption>First ${trace.length} simulated draws</caption>
       <thead><tr><th scope="col">Draw</th><th scope="col">A scores</th><th scope="col">B scores</th><th scope="col">A − B</th><th scope="col">Counts?</th></tr></thead>
-      <tbody>${trace.map(({assignment,relation,inTail},i)=>
+      <tbody>${trace.map(({assignment,reason,inTail},i)=>
         `<tr data-in-tail="${inTail}"><th scope="row">${i+1}</th><td>${assignment.a.join(', ')}</td><td>${assignment.b.join(', ')}</td>
-          <td>${trialThirds(assignment.differenceNumerator,true)}</td><td>${inTail?(relation==='At threshold'?'Yes (tie)':'Yes'):'No'}</td></tr>`).join('')}</tbody>
+          <td>${trialThirds(assignment.differenceNumerator,true)}</td><td>${inTail?'Yes':'No'} (${reason})</td></tr>`).join('')}</tbody>
     </table>`;
+  }
+
+  function trialChoices(container,legend,values,name,choose) {
+    const fieldset=document.createElement('fieldset');
+    fieldset.className='mlm-options';
+    fieldset.innerHTML=`<legend>${legend}</legend><div class="mlm-switch">${values.map((value,index)=>
+      `<button type="button" aria-pressed="${index===0}">${name(value)}</button>`).join('')}</div>`;
+    const buttons=[...fieldset.querySelectorAll('button')];
+    buttons.forEach((button,index)=>button.addEventListener('click',()=>{
+      buttons.forEach((choice,i)=>choice.setAttribute('aria-pressed',String(i===index)));
+      choose(values[index]);
+    }));
+    container.append(fieldset);
   }
 
   function trialSimulationView(distribution) {
@@ -1224,30 +1262,22 @@
     let exact;
 
     function render() {
-      const simulated=trialSimulatedTail(assignments,exact.threshold);
-      summary.innerHTML=`<p>Observed threshold |A − B| = ${trialThirds(exact.threshold)}.</p>
-        <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.farther} farther away).</p>
+      const rule=trialTailRules[exact.direction];
+      const simulated=trialSimulatedTail(assignments,exact.observed.differenceNumerator,exact.direction);
+      summary.innerHTML=`<p id="mlm-trial-simulation-rule">${trialRuleText(exact)}</p>
+        <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.beyond} ${rule.counted[0].toLowerCase()}).</p>
         <p>Exact tail <strong>${trialFraction(exact.extreme,exact.total)}</strong> under random assignment and no effect.</p>`;
       trace.innerHTML=trialDrawTrace(simulated.draws);
     }
 
-    function addChoices(legend,values,name,update) {
-      const fieldset=document.createElement('fieldset');
-      fieldset.className='mlm-options';
-      fieldset.innerHTML=`<legend>${legend}</legend><div class="mlm-switch">${values.map((value,index)=>
-        `<button type="button" aria-pressed="${index===0}">${name(value)}</button>`).join('')}</div>`;
-      const buttons=[...fieldset.querySelectorAll('button')];
-      buttons.forEach((button,index)=>button.addEventListener('click',()=>{
-        update(values[index]);
-        buttons.forEach((choice,i)=>choice.setAttribute('aria-pressed',String(i===index)));
-        assignments=seededTrialAssignments(seed,count);
-        render();
-      }));
-      settings.append(fieldset);
+    function sample(nextSeed,nextCount) {
+      seed=nextSeed;
+      count=nextCount;
+      assignments=seededTrialAssignments(seed,count);
+      render();
     }
-
-    addChoices('Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,value=>{count=value;});
-    addChoices('Starting seed',seeds,n=>`Seed ${n}`,value=>{seed=value;});
+    trialChoices(settings,'Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,value=>sample(seed,value));
+    trialChoices(settings,'Starting seed',seeds,n=>`Seed ${n}`,value=>sample(value,count));
     return reading=>{exact=reading;render();};
   }
 
@@ -1262,28 +1292,30 @@
     const observed=document.createElement('section');
     observed.className='mlm-trial-observed';
     observed.setAttribute('aria-label','Observed assignment result');
-    observed.innerHTML=`<fieldset class="mlm-options">
-      <legend>Observed assignment</legend>
-      <div class="mlm-switch">${trialExamples.map(({a},i)=>
-        `<button type="button" aria-pressed="${i===0}">A = [${a.join(', ')}]</button>`).join('')}</div>
-      </fieldset><div class="mlm-trial-observed-result" aria-live="polite" aria-atomic="true"></div>`;
+    observed.innerHTML=`<div class="mlm-trial-observed-settings"></div>
+      <p>Choose a direction that matches the research question before seeing the outcomes. Upper asks if A scores higher, lower asks if A scores lower, and two-sided asks if scores differ either way.</p>
+      <p>D is the reshuffled mean difference A − B. The observed difference is d. Both one-sided rules count ties at d, so their tallies can overlap.</p>
+      <div class="mlm-trial-observed-result" aria-live="polite" aria-atomic="true"></div>`;
+    const settings=observed.querySelector('.mlm-trial-observed-settings');
     const result=observed.querySelector('.mlm-trial-observed-result');
     stage.before(observed,controls);
     const distribution=document.createElement('div');
     distribution.className='mlm-trial-distribution';
     stage.after(distribution);
     const classifySimulation=trialSimulationView(distribution);
-    let example=0,reshuffle=0;
+    let example=0,reshuffle=0,direction='two-sided';
 
     function drawObserved() {
-      const reading=trialReading(example,reshuffle);
-      const {observed,threshold,atThreshold,farther,extreme,total,frequencies}=reading;
-      const equalDifferences=frequencies.filter(row=>row.relation==='At threshold').map(row=>trialThirds(row.numerator,true));
+      const reading=trialReading(example,reshuffle,direction);
+      const {observed,atThreshold,beyond,extreme,total,frequencies}=reading;
+      const rule=trialTailRules[direction];
+      const equalDifferences=frequencies.filter(row=>row.tied).map(row=>trialThirds(row.numerator,true));
       result.innerHTML=`${trialGroups(observed)}
         <p><strong>Observed A − B = ${trialThirds(observed.sumA)} − ${trialThirds(observed.sumB)} = ${trialThirds(observed.differenceNumerator,true)}.</strong></p>
-        <p>Count reshuffles with absolute difference at least ${trialThirds(threshold)}.</p>
-        <p class="mlm-trial-proportion">Two-sided tail <strong>${trialFraction(extreme,total)}</strong> under random assignment and no effect.</p>
-        <p>${atThreshold} assignments are exactly at the threshold, with differences ${equalDifferences.join(' and ')}. ${farther} assignments are farther away.</p>`;
+        <p>${trialRuleText(reading)}</p>
+        <p class="mlm-trial-proportion">${rule.label} tail <strong>${trialFraction(extreme,total)}</strong> under random assignment and no effect.</p>
+        <p>${plural(atThreshold,'assignment')} ${atThreshold===1?'is':'are'} exactly at the threshold, with ${equalDifferences.length===1?'difference':'differences'} ${equalDifferences.join(' and ')}.
+        ${plural(beyond,'assignment')} ${beyond===1?'is':'are'} ${rule.counted[0].toLowerCase()}.</p>`;
       distribution.innerHTML=trialDistribution(reading);
       classifySimulation(reading);
     }
@@ -1293,12 +1325,14 @@
       display(trialGroups(assignment),`Reshuffled A − B = ${trialThirds(assignment.differenceNumerator,true)}`,
         `A mean ${trialThirds(assignment.sumA)} − B mean ${trialThirds(assignment.sumB)}`,animate);
     }
-    const choices=[...observed.querySelectorAll('button')];
-    choices.forEach((button,i)=>button.addEventListener('click',()=>{
-      example=i;
-      choices.forEach((choice,j)=>choice.setAttribute('aria-pressed',String(i===j)));
+    trialChoices(settings,'Observed assignment',trialExamples.map(({a},i)=>i),i=>`A = [${trialExamples[i].a.join(', ')}]`,value=>{
+      example=value;
       drawObserved();
-    }));
+    });
+    trialChoices(settings,'Tail direction',Object.keys(trialTailRules),value=>trialTailRules[value].label,value=>{
+      direction=value;
+      drawObserved();
+    });
     const position=range(controls,'Reshuffle assignment',1,1,trialAssignments.length,1,value=>{
       reshuffle=value-1;
       drawReshuffle(true);

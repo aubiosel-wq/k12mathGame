@@ -3,7 +3,13 @@ const test = require('node:test');
 const { browserModules, snapshot } = require('./browser-module.cjs');
 
 const { ExpeditionTrial: model } = browserModules('models.js');
-const read = (example, reshuffle) => snapshot(model.read(example, reshuffle));
+const read = (example, reshuffle, direction) => snapshot(model.read(example, reshuffle, direction));
+const observedDifference = example => read(example, 0).observed.differenceNumerator;
+const rules = [
+  ['upper', (draw, observed) => draw >= observed],
+  ['lower', (draw, observed) => draw <= observed],
+  ['two-sided', (draw, observed) => Math.abs(draw) >= Math.abs(observed)],
+];
 
 test('each label assignment chooses one distinct group of three and keeps the six scores fixed', () => {
   const assignments = snapshot(model.assignments);
@@ -32,14 +38,37 @@ test('both examples share the exact null distribution and count ties in the two-
   assert.equal(extreme.frequencies.reduce((sum, row) => sum + row.frequency, 0), 20);
   assert.deepEqual(extreme.observed, { a: [4, 5, 6], b: [1, 2, 3], sumA: 15, sumB: 6, differenceNumerator: 9 });
   assert.deepEqual(moderate.observed, { a: [1, 5, 6], b: [2, 3, 4], sumA: 12, sumB: 9, differenceNumerator: 3 });
-  assert.deepEqual([extreme.atThreshold, extreme.farther, extreme.extreme, extreme.total], [2, 0, 2, 20]);
-  assert.deepEqual([moderate.atThreshold, moderate.farther, moderate.extreme, moderate.total], [6, 8, 14, 20]);
+  assert.deepEqual([extreme.atThreshold, extreme.beyond, extreme.extreme, extreme.total], [2, 0, 2, 20]);
+  assert.deepEqual([moderate.atThreshold, moderate.beyond, moderate.extreme, moderate.total], [6, 8, 14, 20]);
   assert.deepEqual(extreme.frequencies.filter(row => row.inTail).map(row => row.numerator), [-9, 9]);
   assert.deepEqual(moderate.frequencies.filter(row => row.inTail).map(row => row.numerator), [-9, -7, -5, -3, 3, 5, 7, 9]);
   assert.deepEqual(read(1, 19).observed, moderate.observed);
 });
 
-test('the same ten draws count three extreme results at 3 and seven at 1, including ties', () => {
+test('all three inclusive rules use the same distribution for positive and negative observed differences', () => {
+  const exactCounts = [[1, 20, 2], [7, 16, 14], [20, 1, 2]];
+  const tieCounts = [[1, 1, 2], [3, 3, 6], [1, 1, 2]];
+  const histogram = result => result.frequencies.map(({ numerator, frequency }) => [numerator, frequency]);
+  const baseline = histogram(read(0, 0));
+  assert.deepEqual(read(2, 0).observed, { a: [1, 2, 3], b: [4, 5, 6], sumA: 6, sumB: 15, differenceNumerator: -9 });
+  for (const [example, d] of [9, 3, -9].entries()) {
+    for (const [ruleIndex, [direction, counts]] of rules.entries()) {
+      const result = read(example, 1, direction);
+      assert.equal(result.observed.differenceNumerator, d);
+      assert.equal(result.extreme, exactCounts[example][ruleIndex]);
+      assert.equal(result.atThreshold, tieCounts[example][ruleIndex]);
+      assert.equal(result.total, 20);
+      assert.deepEqual(histogram(result), baseline);
+      for (const row of result.frequencies) {
+        assert.equal(row.inTail, counts(row.numerator, d));
+        if (row.tied) assert.ok(row.inTail);
+      }
+    }
+    assert.equal(exactCounts[example][0] + exactCounts[example][1], 20 + tieCounts[example][0]);
+  }
+});
+
+test('the fixed ten-draw fixture reuses every assignment for each signed comparison and includes ties', () => {
   const aGroups = [[4, 5, 6], [1, 2, 3], [1, 2, 6], [1, 3, 6], [2, 5, 6],
     [1, 4, 5], [4, 5, 6], [3, 4, 5], [1, 2, 4], [1, 4, 6]];
   const words = aGroups.map(group => model.assignments.findIndex(assignment => assignment.a.join() === group.join()));
@@ -50,14 +79,21 @@ test('the same ten draws count three extreme results at 3 and seven at 1, includ
   assert.strictEqual(assignments[0], assignments[6]);
   for (const { a, b } of assignments) assert.deepEqual(snapshot(b), [1, 2, 3, 4, 5, 6].filter(score => !a.includes(score)));
 
-  const large = model.simulatedTail(assignments, read(0, 0).threshold);
-  const small = model.simulatedTail(assignments, read(1, 0).threshold);
-  const counts = result => [result.extreme, result.total, result.atThreshold, result.farther];
-  assert.deepEqual(counts(large), [3, 10, 3, 0]);
-  assert.deepEqual(counts(small), [7, 10, 2, 5]);
-  assert.deepEqual(snapshot(large.draws.map(draw => draw.inTail)), [true, true, false, false, false, false, true, false, false, false]);
-  assert.deepEqual(snapshot(small.draws.map(draw => draw.inTail)), [true, true, true, false, true, false, true, true, true, false]);
-  assert.deepEqual(snapshot(small.draws.map(draw => draw.assignment)), snapshot(assignments));
+  const counts = [[2, 10, 3], [4, 7, 7], [10, 1, 3]];
+  const tieCounts = [[2, 2, 3], [1, 1, 2], [1, 1, 3]];
+  for (const [example, d] of [9, 3, -9].entries()) {
+    for (const [ruleIndex, [direction, includes]] of rules.entries()) {
+      const result = model.simulatedTail(assignments, d, direction);
+      assert.equal(result.total, 10);
+      assert.equal(result.extreme, counts[example][ruleIndex]);
+      assert.equal(result.atThreshold, tieCounts[example][ruleIndex]);
+      assert.equal(result.beyond, result.extreme - result.atThreshold);
+      result.draws.forEach(({ assignment, inTail }, index) => {
+        assert.strictEqual(assignment, assignments[index]);
+        assert.equal(inTail, includes(assignment.differenceNumerator, d));
+      });
+    }
+  }
 });
 
 test('sampling rejects the short final block of random words so each index has equal weight', () => {
@@ -79,10 +115,10 @@ test('seeded samples repeat across visits and preserve their prefix as the run g
     assert.deepEqual(snapshot(run), snapshot(model.draw(7, size)));
     assert.deepEqual(snapshot(run.slice(0, 10)), prefix);
     assert.ok(run.every(assignment => model.assignments.includes(assignment)));
-    assert.deepEqual([0, 1].map(example => model.simulatedTail(run, read(example, 0).threshold).extreme), counts[index]);
+    assert.deepEqual([0, 1].map(example => model.simulatedTail(run, observedDifference(example)).extreme), counts[index]);
   }
   const other = model.draw(2, 10);
   assert.notDeepEqual(snapshot(other), prefix);
-  assert.equal(model.simulatedTail(other, read(0, 0).threshold).extreme, 0);
+  assert.equal(model.simulatedTail(other, observedDifference(0)).extreme, 0);
   assert.equal(read(0, 0).extreme, 2);
 });
