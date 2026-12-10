@@ -122,6 +122,8 @@
       .mlm-trial-draws [role=status]{margin:.85rem 0}
       .mlm-trial-draws [role=status] p{margin:.25rem 0}
       .mlm-trial-draws table{font-size:.85rem}
+      .mlm-trial-seed-comparison{margin:.85rem 0 1rem}
+      .mlm-trial-seed-comparison th[scope=row]{white-space:nowrap}
       .mlm-trial-frequency-comparison{margin:.85rem 0 1.25rem}
       .mlm-trial-frequency-comparison table{table-layout:fixed}
       .mlm-trial-frequency-comparison col:first-child{width:18%}
@@ -1194,6 +1196,15 @@
     return {draws,...trialTailCounts(draws),total:draws.length};
   }
 
+  function trialSeedEstimates(reading,samples) {
+    const {observed,direction,extreme,total}=reading;
+    return [...samples].map(([seed,assignments])=>{
+      const simulated=trialSimulatedTail(assignments,observed.differenceNumerator,direction);
+      const errorNumerator=simulated.extreme*total-extreme*simulated.total;
+      return {seed,simulated,errorPoints:100*errorNumerator/(simulated.total*total)};
+    });
+  }
+
   function trialFrequencyComparison(reading,assignments) {
     const counts=trialDifferenceCounts(assignments);
     return {
@@ -1205,7 +1216,7 @@
 
   window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
     sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail,
-    frequencyComparison:trialFrequencyComparison};
+    seedEstimates:trialSeedEstimates,frequencyComparison:trialFrequencyComparison};
 
   function trialThirds(n,signed=false) {
     const sign=n<0?'−':signed&&n>0?'+':'';
@@ -1293,6 +1304,22 @@
     return `${trialCountFraction(count,total)} = ${(count/total).toFixed(places)}`;
   }
 
+  function trialPercent(count,total) {
+    return `${100*count/total}%`;
+  }
+
+  function trialSeedTable(estimates) {
+    return `<table aria-describedby="mlm-trial-simulation-rule mlm-trial-exact-reference">
+      <caption>Seed comparison</caption>
+      <thead><tr><th scope="col">Seed</th><th scope="col">Simulated tail</th><th scope="col">Signed error<br>percentage points</th></tr></thead>
+      <tbody>${estimates.map(({seed,simulated:{extreme,total},errorPoints})=>{
+        const sign=errorPoints<0?'−':errorPoints>0?'+':'';
+        return `<tr><th scope="row">Seed ${seed}</th><td>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</td>
+          <td>${sign}${Math.abs(errorPoints)}</td></tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  }
+
   function trialFrequencyCell(count,total) {
     return `<td>${trialCountFraction(count,total)}
       <span class="mlm-trial-frequency-track" aria-hidden="true"><span style="width:${100*count/total}%"></span></span></td>`;
@@ -1346,37 +1373,42 @@
       <div class="mlm-trial-draw-settings"></div>
       <p>Use the same seed to repeat the draws. A longer run with that seed starts with the same draws and adds more.</p>
       <div class="mlm-trial-proportion" role="status" aria-atomic="true"></div>
+      <div class="mlm-trial-seed-comparison"></div>
+      <p>Signed error is the simulated percentage minus the exact percentage. Longer runs usually vary less across seeds. Adding draws to one run can still move its estimate farther from exact. For Lower at d = −3, Seed 7’s error grows from +1 to +1.4 percentage points between 100 and 1,000 draws.</p>
       <div class="mlm-trial-frequency-comparison"></div>
       <div class="mlm-trial-trace"></div>
       <p>Different draws can give different estimates. A short run can miss every tail assignment and count zero even when the exact tail is positive.</p>`;
     distribution.after(simulation);
     const settings=simulation.querySelector('.mlm-trial-draw-settings');
     const summary=simulation.querySelector('[role=status]');
+    const seedComparison=simulation.querySelector('.mlm-trial-seed-comparison');
     const comparison=simulation.querySelector('.mlm-trial-frequency-comparison');
     const trace=simulation.querySelector('.mlm-trial-trace');
     const seeds=[7,2], sampleSizes=[10,100,1000];
-    let seed=seeds[0],count=sampleSizes[0];
-    let assignments=seededTrialAssignments(seed,count);
+    const drawSamples=size=>new Map(seeds.map(seed=>[seed,seededTrialAssignments(seed,size)]));
+    let seed=seeds[0],samples=drawSamples(sampleSizes[0]);
     let exact;
 
     function render() {
       const rule=trialTailRules[exact.direction];
-      const simulated=trialSimulatedTail(assignments,exact.observed.differenceNumerator,exact.direction);
+      const estimates=trialSeedEstimates(exact,samples);
+      const {simulated}=estimates.find(estimate=>estimate.seed===seed);
       summary.innerHTML=`<p id="mlm-trial-simulation-rule">${trialRuleText(exact)}</p>
         <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.beyond} ${rule.counted[0].toLowerCase()}).</p>
-        <p>Exact tail <strong>${trialFraction(exact.extreme,exact.total)}</strong> under random assignment and no effect.</p>`;
-      comparison.innerHTML=trialFrequencyTable(trialFrequencyComparison(exact,assignments));
+        <p id="mlm-trial-exact-reference">Exact tail <strong>${trialFraction(exact.extreme,exact.total)} (${trialPercent(exact.extreme,exact.total)})</strong> under random assignment and no effect.</p>`;
+      seedComparison.innerHTML=trialSeedTable(estimates);
+      comparison.innerHTML=trialFrequencyTable(trialFrequencyComparison(exact,samples.get(seed)));
       trace.innerHTML=trialDrawTrace(simulated.draws);
     }
 
-    function sample(nextSeed,nextCount) {
-      seed=nextSeed;
-      count=nextCount;
-      assignments=seededTrialAssignments(seed,count);
+    trialChoices(settings,'Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,size=>{
+      samples=drawSamples(size);
       render();
-    }
-    trialChoices(settings,'Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,value=>sample(seed,value));
-    trialChoices(settings,'Starting seed',seeds,n=>`Seed ${n}`,value=>sample(value,count));
+    });
+    trialChoices(settings,'Starting seed',seeds,n=>`Seed ${n}`,value=>{
+      seed=value;
+      render();
+    });
     return reading=>{exact=reading;render();};
   }
 

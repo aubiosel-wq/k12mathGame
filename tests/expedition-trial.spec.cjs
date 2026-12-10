@@ -11,6 +11,9 @@ const explorer = page => page.getByRole('region', { name: 'Expedition Trial rand
 const simulation = page => page.getByRole('region', { name: 'Expedition Trial simulation' });
 const signedPlot = page => explorer(page).getByRole('img', { name: 'Signed assignment dot plot' });
 const frequencyTable = page => simulation(page).getByRole('table', { name: 'Exact and simulated frequencies' });
+const seedTable = page => simulation(page).getByRole('table', { name: 'Seed comparison' });
+const seedRows = table => table.locator('tbody tr').evaluateAll(nodes => nodes.map(row =>
+  Array.from(row.cells, cell => cell.textContent.trim())));
 const frequencyRows = table => table.locator('tbody tr').evaluateAll(nodes => nodes.map(row => {
   const cells = Array.from(row.cells, cell => cell.textContent.trim());
   const bars = Array.from(row.querySelectorAll('.mlm-trial-frequency-track'), track => ({
@@ -308,6 +311,15 @@ for (const input of ['keyboard', 'touch']) {
         const counted = compared.filter(row => row[3].startsWith('Yes'));
         expect(counted.reduce((sum, row) => sum + parseInt(row[1], 10), 0)).toBe(example.exact[i]);
         expect(counted.reduce((sum, row) => sum + parseInt(row[2], 10), 0)).toBe(example.simulated[i]);
+        const paired = [7, 2].map(seed => {
+          const hits = seededFrequencies[seed][100].reduce((sum, count, index) =>
+            sum + (classified[index][3] === 'Yes' ? count : 0), 0);
+          const error = hits - example.exact[i] * 5;
+          return ['Seed ' + seed, hits + '/100 (' + hits + '%)', error > 0 ? '+' + error : String(error).replace('-', '−')];
+        });
+        expect(await seedRows(seedTable(page))).toEqual(paired);
+        await expect(seedTable(page)).toHaveAccessibleDescription(rule + ' Exact tail ' + exactResult
+          + ' (' + example.exact[i] * 5 + '%) under random assignment and no effect.');
         const dots = await plotDots(plot);
         expect(dots).toHaveLength(20);
         expect(dots.map(({ numerator, x, y }) => ({ numerator, x, y }))).toEqual(coordinates);
@@ -398,6 +410,57 @@ for (const input of ['keyboard', 'touch']) {
     await checkSamples();
     expect(await save(page)).toEqual(original);
   });
+
+  test('seed estimates show signed errors with stable traces by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const lab = simulation(page);
+    const table = seedTable(page);
+    const status = lab.getByRole('status');
+    const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const choose = name => activate(page, button(lab, name), touch);
+    const prefixes = new Map();
+    const cases = [
+      ['10 draws', [['Seed 7', '1/10 (10%)', '+5'], ['Seed 2', '0/10 (0%)', '−5']]],
+      ['100 draws', [['Seed 7', '6/100 (6%)', '+1'], ['Seed 2', '5/100 (5%)', '0']]],
+      ['1,000 draws', [['Seed 7', '64/1,000 (6.4%)', '+1.4'], ['Seed 2', '51/1,000 (5.1%)', '+0.1']]],
+    ];
+
+    async function checkLower() {
+      await activate(page, button(page, 'A = [1, 2, 3]'), touch);
+      await activate(page, button(page, 'Lower'), touch);
+      await expect(table.getByRole('columnheader', { name: 'Signed error percentage points' })).toBeVisible();
+      await expect(status).toContainText('Exact tail 1/20 = 0.05 (5%)');
+      for (const [draws, expected] of cases) {
+        await choose(draws);
+        for (const seed of [7, 2]) {
+          await choose('Seed ' + seed);
+          expect(await seedRows(table)).toEqual(expected);
+          const assignments = await trace.locator('tbody tr').evaluateAll(nodes => nodes.map(row => row.cells[1].textContent));
+          expect(assignments).toHaveLength(10);
+          if (prefixes.has(seed)) expect(assignments).toEqual(prefixes.get(seed));
+          else prefixes.set(seed, assignments);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      }
+    }
+
+    await activate(page, button(page, 'Explore'), touch);
+    const original = await save(page);
+    await checkLower();
+    expect(prefixes.get(7)).not.toEqual(prefixes.get(2));
+    await expect(lab).toContainText('Seed 7’s error grows from +1 to +1.4 percentage points between 100 and 1,000 draws');
+    await activate(page, button(page, 'A = [1, 5, 6]'), touch);
+    await activate(page, button(page, 'Upper'), touch);
+    await choose('10 draws');
+    await expect(status).toContainText('Exact tail 7/20 = 0.35 (35%)');
+    expect(await seedRows(table)).toEqual([['Seed 7', '1/10 (10%)', '−25'], ['Seed 2', '4/10 (40%)', '+5']]);
+    await page.reload();
+    await activate(page, button(page, 'Explore'), touch);
+    await checkLower();
+    expect(await save(page)).toEqual(original);
+    await expect(xp(page)).toHaveText('0 XP');
+  });
 }
 
 test('a saved second Expedition Trial question survives the exact lab and simulation', async ({ page }) => {
@@ -419,6 +482,7 @@ test('a saved second Expedition Trial question survives the exact lab and simula
   await activate(page, button(sim, 'Seed 2'), false);
   await activate(page, button(sim, '100 draws'), false);
   await expect(sim.getByRole('status')).toContainText('Simulated tail 5/100 = 0.05');
+  expect(await seedRows(seedTable(page))).toEqual([['Seed 7', '6/100 (6%)', '+1'], ['Seed 2', '5/100 (5%)', '0']]);
   await expect(signedPlot(page)).toHaveAccessibleDescription(/Lower rule D ≤ d with observed d = −3/);
   await expect(xp(page)).toHaveText('50 XP');
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });

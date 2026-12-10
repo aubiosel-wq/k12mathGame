@@ -157,3 +157,31 @@ test('both seeds keep all ten bins and the correct denominator as the sample ext
     }
   }
 });
+
+test('both seed estimates give signed percentage-point errors on the same exact reference', () => {
+  const lower = read(2, 0, 'lower');
+  const estimate = (reading, size) => snapshot(model.seedEstimates(reading,
+    new Map([7, 2].map(seed => [seed, model.draw(seed, size)]))).map(({ seed, simulated, errorPoints }) =>
+    [seed, simulated.extreme, simulated.total, errorPoints]));
+  assert.equal(lower.extreme, 1);
+  assert.deepEqual(estimate(lower, 10), [[7, 1, 10, 5], [2, 0, 10, -5]]);
+  assert.deepEqual(estimate(lower, 100), [[7, 6, 100, 1], [2, 5, 100, 0]]);
+  assert.deepEqual(estimate(lower, 1000), [[7, 64, 1000, 1.4], [2, 51, 1000, 0.1]]);
+  assert.deepEqual(estimate(read(1, 0, 'upper'), 10), [[7, 1, 10, -25], [2, 4, 10, 5]]);
+
+  for (const size of [10, 100, 1000]) {
+    const samples = new Map([7, 2].map(seed => [seed, model.draw(seed, size)]));
+    for (const example of [0, 1, 2]) {
+      for (const [direction, includes] of rules) {
+        const reading = read(example, 0, direction);
+        for (const { seed, simulated, errorPoints } of model.seedEstimates(reading, samples)) {
+          const assignments = samples.get(seed);
+          const hits = assignments.filter(draw => includes(draw.differenceNumerator, reading.observed.differenceNumerator)).length;
+          assert.equal(simulated.extreme, hits);
+          assert.equal(errorPoints, Number((100 * hits / size - 100 * reading.extreme / reading.total).toFixed(1)));
+          simulated.draws.forEach((draw, index) => assert.equal(draw.assignment, assignments[index]));
+        }
+      }
+    }
+  }
+});
