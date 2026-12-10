@@ -185,3 +185,26 @@ test('both seed estimates give signed percentage-point errors on the same exact 
     }
   }
 });
+
+test('significance uses the inclusive threshold and unrounded counts', () => {
+  const cases = [
+    [2, 'lower', 10, 1, ['above', 'above', 'below']],
+    [2, 'lower', 10, 5, ['equal', 'above', 'below']],
+    [2, 'lower', 10, 10, ['below', 'equal', 'below']],
+    [0, 'two-sided', 10, 10, ['equal', 'above', 'below']],
+    [1, 'upper', 10, 10, ['above', 'equal', 'above']],
+    [2, 'lower', 100, 5, ['equal', 'above', 'equal']],
+    [2, 'lower', 1000, 5, ['equal', 'above', 'above']],
+  ];
+  for (const [example, direction, size, level, expected] of cases) {
+    const exact = read(example, 0, direction);
+    const samples = new Map([7, 2].map(seed => [seed, model.draw(seed, size)]));
+    const tails = [exact, ...model.seedEstimates(exact, samples).map(({ simulated }) => simulated)];
+    assert.deepEqual(tails.map(({ extreme, total }) => model.significanceOutcome(extreme, total, level)), expected);
+  }
+
+  for (const [count, expected] of [[4999, 'below'], [5000, 'equal'], [5001, 'above']]) {
+    assert.equal((100 * count / 100000).toFixed(1), '5.0');
+    assert.equal(model.significanceOutcome(count, 100000, 5), expected);
+  }
+});

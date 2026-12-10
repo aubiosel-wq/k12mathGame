@@ -122,6 +122,10 @@
       .mlm-trial-draws [role=status]{margin:.85rem 0}
       .mlm-trial-draws [role=status] p{margin:.25rem 0}
       .mlm-trial-draws table{font-size:.85rem}
+      .mlm-trial-significance{margin:1rem 0;padding:.75rem 0;border-block:1px solid #cdd5bb}
+      .mlm-trial-significance h4{margin:0;font-size:1rem}
+      .mlm-trial-significance table{margin-top:.75rem}
+      .mlm-trial-significance th[scope=row]{text-align:left}
       .mlm-trial-seed-comparison{margin:.85rem 0 1rem}
       .mlm-trial-seed-comparison th[scope=row]{white-space:nowrap}
       .mlm-trial-frequency-comparison{margin:.85rem 0 1.25rem}
@@ -1205,6 +1209,13 @@
     });
   }
 
+  function trialSignificanceOutcome(count,total,level) {
+    // Compare the count ratio with level / 100 before formatting either percent.
+    const margin=100*count-level*total;
+    if (margin===0) return 'equal';
+    return margin<0?'below':'above';
+  }
+
   function trialFrequencyComparison(reading,assignments) {
     const counts=trialDifferenceCounts(assignments);
     return {
@@ -1216,7 +1227,8 @@
 
   window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
     sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail,
-    seedEstimates:trialSeedEstimates,frequencyComparison:trialFrequencyComparison};
+    seedEstimates:trialSeedEstimates,frequencyComparison:trialFrequencyComparison,
+    significanceOutcome:trialSignificanceOutcome};
 
   function trialThirds(n,signed=false) {
     const sign=n<0?'−':signed&&n>0?'+':'';
@@ -1308,6 +1320,20 @@
     return `${100*count/total}%`;
   }
 
+  function trialSignificanceTable(exact,estimates,level) {
+    const labels={equal:'Meets α at equality',below:'Meets α',above:'Above α'};
+    const tails=[['Exact (reference)',exact],...estimates.map(({seed,simulated})=>[`Seed ${seed}`,simulated])];
+    const zeroNotes=estimates.filter(({simulated})=>simulated.extreme===0).map(({seed,simulated})=>
+      `Seed ${seed} counted 0 qualifying assignments in ${simulated.total.toLocaleString('en-US')} draws.`);
+    return `<table aria-describedby="mlm-trial-simulation-rule mlm-trial-significance-rule">
+      <caption>Tail probabilities at α = ${level}%</caption>
+      <thead><tr><th scope="col">Source</th><th scope="col">Tail probability</th><th scope="col">Decision</th></tr></thead>
+      <tbody>${tails.map(([name,{extreme,total}])=>
+        `<tr><th scope="row">${name}</th><td>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</td>
+          <td>${labels[trialSignificanceOutcome(extreme,total,level)]}</td></tr>`).join('')}</tbody>
+    </table>${zeroNotes.length?`<p>${zeroNotes.join(' ')}</p>`:''}`;
+  }
+
   function trialSeedTable(estimates) {
     return `<table aria-describedby="mlm-trial-simulation-rule mlm-trial-exact-reference">
       <caption>Seed comparison</caption>
@@ -1351,11 +1377,11 @@
     </table>`;
   }
 
-  function trialChoices(container,legend,values,name,choose) {
+  function trialChoices(container,legend,values,name,choose,selected=values[0]) {
     const fieldset=document.createElement('fieldset');
     fieldset.className='mlm-options';
-    fieldset.innerHTML=`<legend>${legend}</legend><div class="mlm-switch">${values.map((value,index)=>
-      `<button type="button" aria-pressed="${index===0}">${name(value)}</button>`).join('')}</div>`;
+    fieldset.innerHTML=`<legend>${legend}</legend><div class="mlm-switch">${values.map(value=>
+      `<button type="button" aria-pressed="${value===selected}">${name(value)}</button>`).join('')}</div>`;
     const buttons=[...fieldset.querySelectorAll('button')];
     buttons.forEach((button,index)=>button.addEventListener('click',()=>{
       buttons.forEach((choice,i)=>choice.setAttribute('aria-pressed',String(i===index)));
@@ -1373,32 +1399,51 @@
       <div class="mlm-trial-draw-settings"></div>
       <p>Use the same seed to repeat the draws. A longer run with that seed starts with the same draws and adds more.</p>
       <div class="mlm-trial-proportion" role="status" aria-atomic="true"></div>
+      <section class="mlm-trial-significance" aria-labelledby="mlm-trial-significance-title">
+        <h4 id="mlm-trial-significance-title">Significance comparison</h4>
+        <p>In an actual test, choose the significance level and tail direction before looking at results.</p>
+        <div class="mlm-trial-significance-settings"></div>
+        <p id="mlm-trial-significance-rule">Compare tail probabilities under the no-effect (null) model using <strong>p ≤ α</strong>.
+          At or below α, the evidence meets the threshold against no effect. Above α, it falls short of the threshold.</p>
+        <div class="mlm-trial-significance-result" aria-live="polite" aria-atomic="true"></div>
+        <p>The exact tail counts all 20 assignments and serves as the reference. A short run can miss every qualifying assignment and count zero even when the exact tail is positive. The simulated decision can differ from the exact one near α.</p>
+      </section>
       <div class="mlm-trial-seed-comparison"></div>
       <p>Signed error is the simulated percentage minus the exact percentage. Longer runs usually vary less across seeds. Adding draws to one run can still move its estimate farther from exact. For Lower at d = −3, Seed 7’s error grows from +1 to +1.4 percentage points between 100 and 1,000 draws.</p>
       <div class="mlm-trial-frequency-comparison"></div>
-      <div class="mlm-trial-trace"></div>
-      <p>Different draws can give different estimates. A short run can miss every tail assignment and count zero even when the exact tail is positive.</p>`;
+      <div class="mlm-trial-trace"></div>`;
     distribution.after(simulation);
     const settings=simulation.querySelector('.mlm-trial-draw-settings');
     const summary=simulation.querySelector('[role=status]');
+    const significanceSettings=simulation.querySelector('.mlm-trial-significance-settings');
+    const significanceResult=simulation.querySelector('.mlm-trial-significance-result');
     const seedComparison=simulation.querySelector('.mlm-trial-seed-comparison');
     const comparison=simulation.querySelector('.mlm-trial-frequency-comparison');
     const trace=simulation.querySelector('.mlm-trial-trace');
     const seeds=[7,2], sampleSizes=[10,100,1000];
     const drawSamples=size=>new Map(seeds.map(seed=>[seed,seededTrialAssignments(seed,size)]));
-    let seed=seeds[0],samples=drawSamples(sampleSizes[0]);
-    let exact;
+    let seed=seeds[0],samples=drawSamples(sampleSizes[0]),level=5;
+    let exact,estimates;
 
-    function render() {
+    function renderSignificance() {
+      significanceResult.innerHTML=trialSignificanceTable(exact,estimates,level);
+    }
+
+    function renderActiveSeed() {
       const rule=trialTailRules[exact.direction];
-      const estimates=trialSeedEstimates(exact,samples);
       const {simulated}=estimates.find(estimate=>estimate.seed===seed);
       summary.innerHTML=`<p id="mlm-trial-simulation-rule">${trialRuleText(exact)}</p>
         <p>Simulated tail <strong>${trialFraction(simulated.extreme,simulated.total)}</strong> (${simulated.atThreshold} at the threshold, ${simulated.beyond} ${rule.counted[0].toLowerCase()}).</p>
         <p id="mlm-trial-exact-reference">Exact tail <strong>${trialFraction(exact.extreme,exact.total)} (${trialPercent(exact.extreme,exact.total)})</strong> under random assignment and no effect.</p>`;
-      seedComparison.innerHTML=trialSeedTable(estimates);
       comparison.innerHTML=trialFrequencyTable(trialFrequencyComparison(exact,samples.get(seed)));
       trace.innerHTML=trialDrawTrace(simulated.draws);
+    }
+
+    function render() {
+      estimates=trialSeedEstimates(exact,samples);
+      renderActiveSeed();
+      seedComparison.innerHTML=trialSeedTable(estimates);
+      renderSignificance();
     }
 
     trialChoices(settings,'Number of draws',sampleSizes,n=>`${n.toLocaleString('en-US')} draws`,size=>{
@@ -1407,8 +1452,12 @@
     });
     trialChoices(settings,'Starting seed',seeds,n=>`Seed ${n}`,value=>{
       seed=value;
-      render();
+      renderActiveSeed();
     });
+    trialChoices(significanceSettings,'Significance level (α)',[1,5,10],value=>`${value}%`,value=>{
+      level=value;
+      renderSignificance();
+    },level);
     return reading=>{exact=reading;render();};
   }
 

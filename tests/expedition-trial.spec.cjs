@@ -461,6 +461,84 @@ for (const input of ['keyboard', 'touch']) {
     expect(await save(page)).toEqual(original);
     await expect(xp(page)).toHaveText('0 XP');
   });
+
+  test('the Expedition Trial compares exact and sampled tails with α by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const lab = simulation(page);
+    const section = lab.getByRole('region', { name: 'Significance comparison' });
+    const levels = section.getByRole('group', { name: 'Significance level (α)' });
+    const table = section.getByRole('table', { name: /^Tail probabilities at α/ });
+    const exact = explorer(page).getByRole('table', { name: 'Signed differences from all 20 assignments' });
+    const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const choose = (name, scope = page) => activate(page, button(scope, name), touch);
+    const simulationData = () => Promise.all([exact, signedPlot(page), lab.getByRole('status'), seedTable(page),
+      frequencyTable(page), trace].map(view => view.innerHTML()));
+    const below = 'Meets α', equal = 'Meets α at equality', above = 'Above α';
+    const lowerTen = ['1/20 (5%)', '1/10 (10%)', '0/10 (0%)'];
+
+    async function check(level, probabilities, outcomes) {
+      await expect(levels.getByRole('button', { pressed: true })).toHaveText(level + '%');
+      await expect(table).toHaveAccessibleName(`Tail probabilities at α = ${level}%`);
+      expect(await seedRows(table)).toEqual(['Exact (reference)', 'Seed 7', 'Seed 2'].map((name, i) =>
+        [name, probabilities[i], outcomes[i]]));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+
+    await choose('Explore');
+    const original = await save(page);
+    await expect(levels.getByRole('button')).toHaveText(['1%', '5%', '10%']);
+    await expect(table).toHaveAccessibleDescription(/no-effect \(null\) model using p ≤ α/);
+    await expect(section).toContainText('choose the significance level and tail direction before looking at results');
+    await choose('A = [1, 2, 3]');
+    await choose('Lower');
+    await check(5, lowerTen, [equal, above, below]);
+    await expect(section).toContainText('Seed 2 counted 0 qualifying assignments in 10 draws.');
+    const seedSeven = await simulationData();
+    await choose('1%', levels);
+    await check(1, lowerTen, [above, above, below]);
+    await choose('10%', levels);
+    await check(10, lowerTen, [below, equal, below]);
+    expect(await simulationData()).toEqual(seedSeven);
+
+    await choose('Seed 2', lab);
+    await check(10, lowerTen, [below, equal, below]);
+    const seedTwo = await simulationData();
+    expect(seedTwo.slice(0, 2)).toEqual(seedSeven.slice(0, 2));
+    expect(seedTwo[3]).toBe(seedSeven[3]);
+    expect(seedTwo[4]).not.toBe(seedSeven[4]);
+    expect(seedTwo[5]).not.toBe(seedSeven[5]);
+    await choose('5%', levels);
+    await check(5, lowerTen, [equal, above, below]);
+    expect(await simulationData()).toEqual(seedTwo);
+    await choose('100 draws', lab);
+    await check(5, ['1/20 (5%)', '6/100 (6%)', '5/100 (5%)'], [equal, above, equal]);
+    await choose('1,000 draws', lab);
+    await check(5, ['1/20 (5%)', '64/1,000 (6.4%)', '51/1,000 (5.1%)'], [equal, above, above]);
+    expect(await trace.innerHTML()).toBe(seedTwo[5]);
+    await expect(section).not.toContainText('counted 0 qualifying assignments');
+
+    await choose('A = [4, 5, 6]');
+    await choose('Two-sided');
+    await choose('10 draws', lab);
+    await choose('10%', levels);
+    await check(10, ['2/20 (10%)', '2/10 (20%)', '0/10 (0%)'], [equal, above, below]);
+    await choose('A = [1, 5, 6]');
+    await choose('Upper');
+    await check(10, ['7/20 (35%)', '1/10 (10%)', '4/10 (40%)'], [above, equal, above]);
+
+    await page.reload();
+    await choose('Explore');
+    await choose('A = [1, 2, 3]');
+    await choose('Lower');
+    await check(5, lowerTen, [equal, above, below]);
+    expect(await simulationData()).toEqual(seedSeven);
+    await choose('Seed 2', lab);
+    expect(await simulationData()).toEqual(seedTwo);
+    await choose('10%', levels);
+    await check(10, lowerTen, [below, equal, below]);
+    expect(await save(page)).toEqual(original);
+  });
 }
 
 test('a saved second Expedition Trial question survives the exact lab and simulation', async ({ page }) => {
@@ -483,6 +561,9 @@ test('a saved second Expedition Trial question survives the exact lab and simula
   await activate(page, button(sim, '100 draws'), false);
   await expect(sim.getByRole('status')).toContainText('Simulated tail 5/100 = 0.05');
   expect(await seedRows(seedTable(page))).toEqual([['Seed 7', '6/100 (6%)', '+1'], ['Seed 2', '5/100 (5%)', '0']]);
+  await activate(page, button(sim, '1%'), false);
+  await expect(sim.getByRole('table', { name: 'Tail probabilities at α = 1%' }).getByRole('row', { name: /^Seed 2/ }))
+    .toContainText('Above α');
   await expect(signedPlot(page)).toHaveAccessibleDescription(/Lower rule D ≤ d with observed d = −3/);
   await expect(xp(page)).toHaveText('50 XP');
   expect((await save(page)).sessions[id]).toMatchObject({ index: 1, solved: false });
