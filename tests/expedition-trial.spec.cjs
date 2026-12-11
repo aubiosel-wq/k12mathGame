@@ -539,6 +539,114 @@ for (const input of ['keyboard', 'touch']) {
     await check(10, lowerTen, [below, equal, below]);
     expect(await save(page)).toEqual(original);
   });
+
+  test('the Expedition Trial locks a plan before showing scores by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const lab = explorer(page);
+    const plan = lab.getByRole('region', { name: 'Plan a test' });
+    const title = plan.getByRole('heading', { name: 'Plan a test' });
+    const questions = plan.getByRole('group', { name: 'Research question' });
+    const levels = plan.getByRole('group', { name: 'Significance level (α)' });
+    const lock = button(plan, 'Lock plan');
+    const reveal = button(plan, 'Reveal result');
+    const restart = button(plan, 'Start a new plan');
+    const choose = name => activate(page, button(page, name), touch);
+    const higher = 'Does Group A score higher than Group B?';
+    const different = 'Do the groups differ in either direction?';
+    const outcomes = [
+      [0, 1, higher, 'Upper', '5%', '1/20 (5%)', 'Meets α at equality', '+3 at the boundary'],
+      [1, 1, different, 'Two-sided', '5%', '2/20 (10%)', 'Above α', '−3 and +3 at the boundary'],
+      [1, 2, different, 'Two-sided', '10%', '2/20 (10%)', 'Meets α at equality', '−3 and +3 at the boundary'],
+      [0, 0, higher, 'Upper', '1%', '1/20 (5%)', 'Above α', '+3 at the boundary'],
+    ];
+
+    async function select(group, index) {
+      const radios = group.getByRole('radio');
+      if (touch) await radios.nth(index).tap();
+      else {
+        await tabTo(page, radios.first());
+        await page.keyboard.press('Space');
+        for (let step = 0; step < index; step++) await page.keyboard.press('ArrowRight');
+      }
+      await expect(radios.nth(index)).toBeChecked();
+    }
+
+    async function expectCovered() {
+      const tree = await lab.ariaSnapshot();
+      expect(tree).not.toMatch(/Observed (assignment|difference|result)|Exact (Upper|Two-sided) tail|Meets α|Above α|Group [AB]\s+Mean/);
+      await expect(plan.locator('.mlm-trial-scores')).toHaveCount(0);
+      await expect(simulation(page)).toHaveCount(0);
+      await expect(signedPlot(page)).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+
+    await choose('Explore');
+    const original = await save(page);
+    await choose('A = [1, 2, 3]');
+    await choose('Lower');
+    await choose('Seed 2');
+    const significance = simulation(page).getByRole('table', { name: 'Tail probabilities at α = 5%' });
+    const originalRows = [['Exact (reference)', '1/20 (5%)', 'Meets α at equality'],
+      ['Seed 7', '1/10 (10%)', 'Above α'], ['Seed 2', '0/10 (0%)', 'Meets α']];
+    expect(await seedRows(significance)).toEqual(originalRows);
+    const trace = simulation(page).getByRole('table', { name: 'First 10 simulated draws' });
+    const originalTrace = await trace.innerHTML();
+
+    await choose('Plan a test');
+    await expect(title).toBeFocused();
+    await expect(questions.getByRole('radio', { name: higher })).toBeVisible();
+    await expect(questions.getByRole('radio', { name: different })).toBeVisible();
+    for (const level of ['1%', '5%', '10%']) await expect(levels.getByRole('radio', { name: level })).toBeVisible();
+    await expectCovered();
+    await expect(reveal).toHaveCount(0);
+    await activate(page, lock, touch);
+    await expect(plan.getByRole('status')).toHaveText('Choose a research question and a significance level before locking the plan.');
+    await expect(questions.getByRole('radio', { name: higher })).toBeFocused();
+    await expect(reveal).toHaveCount(0);
+
+    for (const [questionIndex, levelIndex, question, direction, level, exact, decision, boundary] of outcomes) {
+      await expect(plan.getByRole('radio', { checked: true })).toHaveCount(0);
+      await select(questions, questionIndex);
+      await activate(page, lock, touch);
+      await expect(levels.getByRole('radio', { name: '1%' })).toBeFocused();
+      await expect(reveal).toHaveCount(0);
+      await select(levels, levelIndex);
+      await activate(page, lock, touch);
+      await expect(plan.getByRole('heading', { name: 'Locked plan' })).toBeVisible();
+      const summary = plan.locator('.mlm-trial-plan-summary');
+      await expect(summary).toContainText(question);
+      await expect(summary.getByText(direction, { exact: true })).toBeVisible();
+      await expect(summary.getByText(level, { exact: true })).toBeVisible();
+      await expect(plan.getByRole('radio')).toHaveCount(0);
+      await expectCovered();
+      await expect(reveal).toBeFocused();
+
+      await activate(page, reveal, touch);
+      const result = plan.getByRole('heading', { name: 'Observed result' });
+      await expect(result).toBeFocused();
+      await expect(result).toHaveAccessibleDescription(new RegExp(decision));
+      await expect(plan.locator('.mlm-trial-scores')).toHaveText(['4 5 6', '1 2 3']);
+      await expect(plan).toContainText('Observed difference d = +3');
+      await expect(plan).toContainText('Exact ' + direction + ' tail ' + exact);
+      await expect(plan).toContainText(boundary);
+      await expect(plan).toContainText('at least as extreme as the observed difference');
+      await expect(plan).toContainText('Under the no-effect model, all 20 assignments are equally likely.');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await activate(page, restart, touch);
+      await expect(title).toBeFocused();
+      await expectCovered();
+    }
+
+    await activate(page, button(plan, 'Return to simulation'), touch);
+    await expect(button(page, 'Plan a test')).toBeFocused();
+    await expect(plan).toHaveCount(0);
+    await expect(button(simulation(page), 'Seed 2')).toHaveAttribute('aria-pressed', 'true');
+    expect(await seedRows(significance)).toEqual(originalRows);
+    expect(await trace.innerHTML()).toBe(originalTrace);
+    expect(await save(page)).toEqual(original);
+    await expect(xp(page)).toHaveText('0 XP');
+  });
 }
 
 test('a saved second Expedition Trial question survives the exact lab and simulation', async ({ page }) => {

@@ -208,3 +208,17 @@ test('significance uses the inclusive threshold and unrounded counts', () => {
     assert.equal(model.significanceOutcome(count, 100000, 5), expected);
   }
 });
+
+test('locked plans use the same scores and count the selected inclusive tail', () => {
+  for (const [direction, level, extreme, boundaries, outcome] of [
+    ['upper', 5, 1, [9], 'equal'],
+    ['two-sided', 5, 2, [-9, 9], 'above'],
+    ['two-sided', 10, 2, [-9, 9], 'equal'],
+    ['upper', 1, 1, [9], 'above'],
+  ]) {
+    assert.deepEqual(snapshot(model.planEvidence(direction, level)), {
+      observed: { a: [4, 5, 6], b: [1, 2, 3], sumA: 15, sumB: 6, differenceNumerator: 9 },
+      extreme, total: 20, outcome, boundaries,
+    });
+  }
+});

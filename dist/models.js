@@ -94,6 +94,22 @@
       .mlm-normal-recorded h4{font-size:1rem;margin:.85rem 0 .35rem}
       .mlm-trial-observed,.mlm-trial-distribution,.mlm-trial-simulation,.mlm-trial-draws{margin-top:.9rem;padding:.8rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
       .mlm-trial .mlm-options{min-width:0}
+      .mlm-trial-plan{padding:.8rem;border:1px solid #cdd5bb;border-radius:10px;background:#f9faec;font-size:.9rem}
+      .mlm-trial-plan-open{margin-bottom:.8rem}
+      .mlm-trial-plan-open,.mlm-trial-plan .mlm-action{min-height:44px}
+      .mlm-trial-plan h3,.mlm-trial-plan h4{margin:0 0 .45rem;font:700 1.2rem var(--serif,Georgia,serif)}
+      .mlm-trial-plan p{margin:.55rem 0}
+      .mlm-trial-plan-options{display:flex;flex-wrap:wrap;gap:.4rem}
+      .mlm-trial-plan-questions{display:grid}
+      .mlm-trial-plan-options label{display:flex;gap:.5rem;align-items:center;min-height:44px;padding:.4rem .6rem;line-height:1.35;
+        border:1px solid #a5b198;border-radius:7px;background:#fffdf5;cursor:pointer}
+      .mlm-trial-plan-options label:has(input:checked){background:#e5edd7;border-color:#53785c}
+      .mlm-trial-plan-options input{accent-color:#315840;flex:none;margin:0}
+      .mlm-trial-plan-feedback{color:#863725}
+      .mlm-trial-plan-actions,.mlm-trial-plan-evidence{margin-top:.85rem}
+      .mlm-trial-plan-selection{display:flex;gap:.6rem 1.3rem;flex-wrap:wrap;margin:.65rem 0}
+      .mlm-trial-plan-selection dt{font-size:.85rem}
+      .mlm-trial-plan-selection dd{margin:0;font-weight:700}
       .mlm-trial-observed .mlm-options{margin:0 0 .6rem}
       .mlm-trial .mlm-controls{grid-template-columns:1fr;margin:.9rem 0}
       .mlm-trial .mlm-switch button{min-height:44px}
@@ -1216,6 +1232,19 @@
     return margin<0?'below':'above';
   }
 
+  const trialSignificanceLevels=[1,5,10];
+  const trialSignificanceLabels={equal:'Meets α at equality',below:'Meets α',above:'Above α'};
+  const trialPlanQuestions={
+    upper:'Does Group A score higher than Group B?',
+    'two-sided':'Do the groups differ in either direction?'
+  };
+
+  function trialPlanEvidence(direction,level) {
+    const {observed,frequencies,extreme,total}=trialReading(0,0,direction);
+    return {observed,extreme,total,outcome:trialSignificanceOutcome(extreme,total,level),
+      boundaries:frequencies.filter(row=>row.tied).map(row=>row.numerator)};
+  }
+
   function trialFrequencyComparison(reading,assignments) {
     const counts=trialDifferenceCounts(assignments);
     return {
@@ -1228,7 +1257,7 @@
   window.ExpeditionTrial={read:trialReading,assignments:trialAssignments,
     sample:sampleTrialAssignments,draw:seededTrialAssignments,simulatedTail:trialSimulatedTail,
     seedEstimates:trialSeedEstimates,frequencyComparison:trialFrequencyComparison,
-    significanceOutcome:trialSignificanceOutcome};
+    significanceOutcome:trialSignificanceOutcome,planEvidence:trialPlanEvidence};
 
   function trialThirds(n,signed=false) {
     const sign=n<0?'−':signed&&n>0?'+':'';
@@ -1321,7 +1350,6 @@
   }
 
   function trialSignificanceTable(exact,estimates,level) {
-    const labels={equal:'Meets α at equality',below:'Meets α',above:'Above α'};
     const tails=[['Exact (reference)',exact],...estimates.map(({seed,simulated})=>[`Seed ${seed}`,simulated])];
     const zeroNotes=estimates.filter(({simulated})=>simulated.extreme===0).map(({seed,simulated})=>
       `Seed ${seed} counted 0 qualifying assignments in ${simulated.total.toLocaleString('en-US')} draws.`);
@@ -1330,7 +1358,7 @@
       <thead><tr><th scope="col">Source</th><th scope="col">Tail probability</th><th scope="col">Decision</th></tr></thead>
       <tbody>${tails.map(([name,{extreme,total}])=>
         `<tr><th scope="row">${name}</th><td>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</td>
-          <td>${labels[trialSignificanceOutcome(extreme,total,level)]}</td></tr>`).join('')}</tbody>
+          <td>${trialSignificanceLabels[trialSignificanceOutcome(extreme,total,level)]}</td></tr>`).join('')}</tbody>
     </table>${zeroNotes.length?`<p>${zeroNotes.join(' ')}</p>`:''}`;
   }
 
@@ -1388,6 +1416,126 @@
       choose(values[index]);
     }));
     container.append(fieldset);
+  }
+
+  function trialPlanResult(direction,level) {
+    const {observed,extreme,total,boundaries,outcome}=trialPlanEvidence(direction,level);
+    const {label,formula}=trialTailRules[direction];
+    const evidence=outcome==='above'?'falls short of the chosen threshold':'meets the chosen threshold';
+    return `<h4 tabindex="-1" aria-describedby="mlm-trial-plan-outcome">Observed result</h4>
+      ${trialGroups(observed)}
+      <p><strong>Observed difference d = ${trialThirds(observed.differenceNumerator,true)}</strong> (mean A − mean B).</p>
+      <div class="mlm-trial-proportion" id="mlm-trial-plan-outcome">
+        <p>Exact ${label} tail <strong>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</strong>.</p>
+        <p><strong>${trialSignificanceLabels[outcome]}.</strong> Using p ≤ α, the evidence ${evidence} against no effect.</p>
+      </div>
+      <p>Under the no-effect model, all ${total} assignments are equally likely. The ${label.toLowerCase()} rule
+        <strong>${formula}</strong> counts assignments at least as extreme as the observed difference, including
+        ${boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ')} at the boundary.</p>`;
+  }
+
+  function trialPlanView(root) {
+    const exploration=document.createElement('div');
+    exploration.append(...root.childNodes);
+    const opener=document.createElement('button');
+    opener.type='button';
+    opener.className='mlm-action mlm-trial-plan-open';
+    opener.textContent='Plan a test';
+    opener.setAttribute('aria-controls','mlm-trial-plan');
+    exploration.prepend(opener);
+
+    const activity=document.createElement('section');
+    activity.className='mlm-trial-plan';
+    activity.id='mlm-trial-plan';
+    activity.setAttribute('aria-labelledby','mlm-trial-plan-title');
+    activity.hidden=true;
+    activity.innerHTML=`<h3 id="mlm-trial-plan-title" tabindex="-1">Plan a test</h3>
+      <p>Six hikers were randomly assigned to trail signs A and B, three per sign.
+        Choose the research question and significance level before seeing their scores.</p>
+      <form>
+        <fieldset class="mlm-options">
+          <legend>Research question</legend>
+          <div class="mlm-trial-plan-options mlm-trial-plan-questions">${Object.entries(trialPlanQuestions).map(([direction,question])=>
+            `<label><input type="radio" name="direction" value="${direction}">${question}</label>`).join('')}</div>
+        </fieldset>
+        <fieldset class="mlm-options">
+          <legend>Significance level (α)</legend>
+          <div class="mlm-trial-plan-options">${trialSignificanceLevels.map(level=>
+            `<label><input type="radio" name="level" value="${level}">${level}%</label>`).join('')}</div>
+        </fieldset>
+        <p class="mlm-trial-plan-feedback" role="status"></p>
+        <button class="mlm-action" type="submit">Lock plan</button>
+      </form>
+      <div class="mlm-trial-plan-locked" hidden>
+        <h4>Locked plan</h4>
+        <div class="mlm-trial-plan-summary"></div>
+        <button class="mlm-action" type="button" data-reveal>Reveal result</button>
+        <div class="mlm-trial-plan-evidence" hidden></div>
+      </div>
+      <div class="mlm-switch mlm-trial-plan-actions">
+        <button type="button" data-new-plan hidden>Start a new plan</button>
+        <button type="button" data-return>Return to simulation</button>
+      </div>`;
+    root.append(exploration,activity);
+    const title=activity.querySelector('h3'), form=activity.querySelector('form');
+    const feedback=form.querySelector('[role=status]');
+    const locked=activity.querySelector('.mlm-trial-plan-locked');
+    const summary=activity.querySelector('.mlm-trial-plan-summary');
+    const result=activity.querySelector('.mlm-trial-plan-evidence');
+    const reveal=activity.querySelector('[data-reveal]'), restart=activity.querySelector('[data-new-plan]');
+    let plan;
+
+    function startPlan() {
+      plan=null;
+      form.reset();
+      form.hidden=false;
+      feedback.textContent='';
+      locked.hidden=true;
+      summary.replaceChildren();
+      reveal.hidden=false;
+      result.hidden=true;
+      result.replaceChildren();
+      restart.hidden=true;
+      title.focus();
+    }
+
+    opener.addEventListener('click',()=>{
+      exploration.hidden=true;
+      activity.hidden=false;
+      startPlan();
+    });
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const choices=new FormData(form);
+      const direction=choices.get('direction'), level=Number(choices.get('level'));
+      if (!direction || !level) {
+        feedback.textContent='Choose a research question and a significance level before locking the plan.';
+        form.elements[direction?'level':'direction'][0].focus();
+        return;
+      }
+      plan={direction,level};
+      summary.innerHTML=`<p>${trialPlanQuestions[direction]}</p>
+        <dl class="mlm-trial-plan-selection">
+          <div><dt>Tail direction</dt><dd>${trialTailRules[direction].label}</dd></div>
+          <div><dt>Significance level (α)</dt><dd>${level}%</dd></div>
+        </dl>`;
+      form.hidden=true;
+      locked.hidden=false;
+      restart.hidden=false;
+      reveal.focus();
+    });
+    reveal.addEventListener('click',()=>{
+      result.innerHTML=trialPlanResult(plan.direction,plan.level);
+      result.hidden=false;
+      reveal.hidden=true;
+      result.querySelector('h4').focus();
+    });
+    restart.addEventListener('click',startPlan);
+    activity.querySelector('[data-return]').addEventListener('click',()=>{
+      activity.hidden=true;
+      exploration.hidden=false;
+      opener.focus();
+    });
   }
 
   function trialSimulationView(distribution) {
@@ -1454,7 +1602,7 @@
       seed=value;
       renderActiveSeed();
     });
-    trialChoices(significanceSettings,'Significance level (α)',[1,5,10],value=>`${value}%`,value=>{
+    trialChoices(significanceSettings,'Significance level (α)',trialSignificanceLevels,value=>`${value}%`,value=>{
       level=value;
       renderSignificance();
     },level);
@@ -1704,6 +1852,7 @@
       example.innerHTML='<summary>1,000-trial simulation example</summary><div></div>';
       root.append(example);
       mountModel(example.lastElementChild,{...lesson,model:lesson.model.simulation});
+      trialPlanView(root);
     }
     else if(lesson.model.type==='expedition-optimization') expeditionView(root,controls,display);
     else if(lesson.model.type==='observatory-normal') observatoryView(root,controls,display);
