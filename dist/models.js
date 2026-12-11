@@ -1234,13 +1234,15 @@
 
   const trialSignificanceLevels=[1,5,10];
   const trialSignificanceLabels={equal:'Meets α at equality',below:'Meets α',above:'Above α'};
+  const trialPlanCases={0:'Case 1',2:'Case 2'};
   const trialPlanQuestions={
     upper:'Does Group A score higher than Group B?',
+    lower:'Does Group A score lower than Group B?',
     'two-sided':'Do the groups differ in either direction?'
   };
 
-  function trialPlanEvidence(direction,level) {
-    const {observed,frequencies,extreme,total}=trialReading(0,0,direction);
+  function trialPlanEvidence(direction,level,example=0) {
+    const {observed,frequencies,extreme,total}=trialReading(example,0,direction);
     return {observed,extreme,total,outcome:trialSignificanceOutcome(extreme,total,level),
       boundaries:frequencies.filter(row=>row.tied).map(row=>row.numerator)};
   }
@@ -1418,20 +1420,25 @@
     container.append(fieldset);
   }
 
-  function trialPlanResult(direction,level) {
-    const {observed,extreme,total,boundaries,outcome}=trialPlanEvidence(direction,level);
+  function trialPlanResult({example,direction,level}) {
+    const {observed,extreme,total,boundaries,outcome}=trialPlanEvidence(direction,level,example);
     const {label,formula}=trialTailRules[direction];
+    const difference=observed.differenceNumerator;
+    const signedDifference=trialThirds(difference,true);
+    const cutoff=direction==='two-sided'?formula.replace('|d|',trialThirds(Math.abs(difference))):formula.replace('d',signedDifference);
+    const opposite=(direction==='upper' && difference<0) || (direction==='lower' && difference>0);
     const evidence=outcome==='above'?'falls short of the chosen threshold':'meets the chosen threshold';
     return `<h4 tabindex="-1" aria-describedby="mlm-trial-plan-outcome">Observed result</h4>
       ${trialGroups(observed)}
-      <p><strong>Observed difference d = ${trialThirds(observed.differenceNumerator,true)}</strong> (mean A − mean B).</p>
+      <p><strong>Observed difference d = ${signedDifference}</strong> (mean A − mean B).</p>
       <div class="mlm-trial-proportion" id="mlm-trial-plan-outcome">
         <p>Exact ${label} tail <strong>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</strong>.</p>
         <p><strong>${trialSignificanceLabels[outcome]}.</strong> Using p ≤ α, the evidence ${evidence} against no effect.</p>
       </div>
       <p>Under the no-effect model, all ${total} assignments are equally likely. The ${label.toLowerCase()} rule
-        <strong>${formula}</strong> counts assignments at least as extreme as the observed difference, including
-        ${boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ')} at the boundary.</p>`;
+        <strong>${cutoff}</strong> counts assignments at least as extreme as the observed difference, including
+        ${boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ')} at the boundary.</p>
+      ${opposite?`<p>The observed difference points opposite your planned direction. This cutoff includes ${extreme} of the ${total} assignments, giving a large one-sided tail.</p>`:''}`;
   }
 
   function trialPlanView(root) {
@@ -1453,6 +1460,11 @@
       <p>Six hikers were randomly assigned to trail signs A and B, three per sign.
         Choose the research question and significance level before seeing their scores.</p>
       <form>
+        <fieldset class="mlm-options">
+          <legend>Practice case</legend>
+          <div class="mlm-trial-plan-options">${Object.entries(trialPlanCases).map(([example,name])=>
+            `<label><input type="radio" name="example" value="${example}"${example==='0'?' checked':''}>${name}</label>`).join('')}</div>
+        </fieldset>
         <fieldset class="mlm-options">
           <legend>Research question</legend>
           <div class="mlm-trial-plan-options mlm-trial-plan-questions">${Object.entries(trialPlanQuestions).map(([direction,question])=>
@@ -1513,9 +1525,11 @@
         form.elements[direction?'level':'direction'][0].focus();
         return;
       }
-      plan={direction,level};
+      const example=Number(choices.get('example'));
+      plan={example,direction,level};
       summary.innerHTML=`<p>${trialPlanQuestions[direction]}</p>
         <dl class="mlm-trial-plan-selection">
+          <div><dt>Practice case</dt><dd>${trialPlanCases[example]}</dd></div>
           <div><dt>Tail direction</dt><dd>${trialTailRules[direction].label}</dd></div>
           <div><dt>Significance level (α)</dt><dd>${level}%</dd></div>
         </dl>`;
@@ -1525,7 +1539,7 @@
       reveal.focus();
     });
     reveal.addEventListener('click',()=>{
-      result.innerHTML=trialPlanResult(plan.direction,plan.level);
+      result.innerHTML=trialPlanResult(plan);
       result.hidden=false;
       reveal.hidden=true;
       result.querySelector('h4').focus();

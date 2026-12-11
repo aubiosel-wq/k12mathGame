@@ -215,9 +215,24 @@ test('locked plans use the same scores and count the selected inclusive tail', (
     ['two-sided', 5, 2, [-9, 9], 'above'],
     ['two-sided', 10, 2, [-9, 9], 'equal'],
     ['upper', 1, 1, [9], 'above'],
+    ['lower', 5, 20, [9], 'above'],
   ]) {
     assert.deepEqual(snapshot(model.planEvidence(direction, level)), {
       observed: { a: [4, 5, 6], b: [1, 2, 3], sumA: 15, sumB: 6, differenceNumerator: 9 },
+      extreme, total: 20, outcome, boundaries,
+    });
+  }
+});
+
+test('the second plan case uses the negative observation for each prespecified question', () => {
+  for (const [direction, level, extreme, boundaries, outcome] of [
+    ['lower', 5, 1, [-9], 'equal'],
+    ['upper', 5, 20, [-9], 'above'],
+    ['two-sided', 5, 2, [-9, 9], 'above'],
+    ['two-sided', 10, 2, [-9, 9], 'equal'],
+  ]) {
+    assert.deepEqual(snapshot(model.planEvidence(direction, level, 2)), {
+      observed: { a: [1, 2, 3], b: [4, 5, 6], sumA: 6, sumB: 15, differenceNumerator: -9 },
       extreme, total: 20, outcome, boundaries,
     });
   }
