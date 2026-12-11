@@ -106,7 +106,9 @@
       .mlm-trial-plan-options label:has(input:checked){background:#e5edd7;border-color:#53785c}
       .mlm-trial-plan-options input{accent-color:#315840;flex:none;margin:0}
       .mlm-trial-plan-feedback{color:#863725}
-      .mlm-trial-plan-actions,.mlm-trial-plan-evidence{margin-top:.85rem}
+      .mlm-trial-plan-actions,.mlm-trial-plan-evidence,.mlm-trial-plan-check{margin-top:.85rem}
+      .mlm-trial-plan-check .mlm-action{margin-top:.55rem}
+      .mlm-trial-plan-check [role=status]:empty{margin:0}
       .mlm-trial-plan-selection{display:flex;gap:.6rem 1.3rem;flex-wrap:wrap;margin:.65rem 0}
       .mlm-trial-plan-selection dt{font-size:.85rem}
       .mlm-trial-plan-selection dd{margin:0;font-weight:700}
@@ -1420,19 +1422,23 @@
     container.append(fieldset);
   }
 
-  function trialPlanResult({example,direction,level}) {
-    const {observed,extreme,total,boundaries,outcome}=trialPlanEvidence(direction,level,example);
+  function trialPlanObservation({observed,extreme,total},direction) {
+    return `${trialGroups(observed)}
+      <p><strong>Observed difference d = ${trialThirds(observed.differenceNumerator,true)}</strong> (mean A − mean B).</p>
+      <p class="mlm-trial-proportion" id="mlm-trial-plan-tail">Exact ${trialTailRules[direction].label} tail
+        <strong>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</strong>.</p>`;
+  }
+
+  function trialPlanComparison({observed,extreme,total,boundaries,outcome},{direction,level}) {
     const {label,formula}=trialTailRules[direction];
     const difference=observed.differenceNumerator;
     const signedDifference=trialThirds(difference,true);
     const cutoff=direction==='two-sided'?formula.replace('|d|',trialThirds(Math.abs(difference))):formula.replace('d',signedDifference);
     const opposite=(direction==='upper' && difference<0) || (direction==='lower' && difference>0);
     const evidence=outcome==='above'?'falls short of the chosen threshold':'meets the chosen threshold';
-    return `<h4 tabindex="-1" aria-describedby="mlm-trial-plan-outcome">Observed result</h4>
-      ${trialGroups(observed)}
-      <p><strong>Observed difference d = ${signedDifference}</strong> (mean A − mean B).</p>
-      <div class="mlm-trial-proportion" id="mlm-trial-plan-outcome">
-        <p>Exact ${label} tail <strong>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</strong>.</p>
+    const symbols={below:'&lt;',equal:'=',above:'&gt;'};
+    return `<div class="mlm-trial-proportion" id="mlm-trial-plan-outcome">
+        <p><strong>${trialPercent(extreme,total)} ${symbols[outcome]} ${level}%</strong></p>
         <p><strong>${trialSignificanceLabels[outcome]}.</strong> Using p ≤ α, the evidence ${evidence} against no effect.</p>
       </div>
       <p>Under the no-effect model, all ${total} assignments are equally likely. The ${label.toLowerCase()} rule
@@ -1481,8 +1487,21 @@
       <div class="mlm-trial-plan-locked" hidden>
         <h4>Locked plan</h4>
         <div class="mlm-trial-plan-summary"></div>
-        <button class="mlm-action" type="button" data-reveal>Reveal result</button>
+        <div class="mlm-switch">
+          <button type="button" data-reveal>Reveal result</button>
+          <button type="button" data-practice>Practice the decision</button>
+        </div>
         <div class="mlm-trial-plan-evidence" hidden></div>
+        <form class="mlm-trial-plan-check" aria-label="Practice the decision" hidden>
+          <p data-compare-values></p>
+          <p class="mlm-trial-plan-feedback" role="status" tabindex="-1"></p>
+          <fieldset class="mlm-options">
+            <legend>How does p compare with α?</legend>
+            <div class="mlm-trial-plan-options">${['Below','Equal','Above'].map(label=>
+              `<label><input type="radio" name="comparison" value="${label.toLowerCase()}">${label}</label>`).join('')}</div>
+          </fieldset>
+          <button class="mlm-action" type="submit">Check decision</button>
+        </form>
       </div>
       <div class="mlm-switch mlm-trial-plan-actions">
         <button type="button" data-new-plan hidden>Start a new plan</button>
@@ -1495,18 +1514,28 @@
     const summary=activity.querySelector('.mlm-trial-plan-summary');
     const result=activity.querySelector('.mlm-trial-plan-evidence');
     const reveal=activity.querySelector('[data-reveal]'), restart=activity.querySelector('[data-new-plan]');
-    let plan;
+    const practice=activity.querySelector('[data-practice]');
+    const checkForm=activity.querySelector('.mlm-trial-plan-check');
+    const checkValues=checkForm.querySelector('[data-compare-values]');
+    const checkFeedback=checkForm.querySelector('[role=status]');
+    let plan,reading;
 
     function startPlan() {
       plan=null;
+      reading=null;
       form.reset();
       form.hidden=false;
       feedback.textContent='';
       locked.hidden=true;
       summary.replaceChildren();
       reveal.hidden=false;
+      practice.hidden=false;
       result.hidden=true;
       result.replaceChildren();
+      checkForm.hidden=true;
+      checkForm.reset();
+      checkValues.textContent='';
+      checkFeedback.textContent='';
       restart.hidden=true;
       title.focus();
     }
@@ -1538,11 +1567,40 @@
       restart.hidden=false;
       reveal.focus();
     });
-    reveal.addEventListener('click',()=>{
-      result.innerHTML=trialPlanResult(plan);
+    function showResult(practising) {
+      const {example,direction,level}=plan;
+      reading=trialPlanEvidence(direction,level,example);
+      const description=practising?'mlm-trial-plan-tail':'mlm-trial-plan-tail mlm-trial-plan-outcome';
+      result.innerHTML=`<h4 tabindex="-1" aria-describedby="${description}">Observed result</h4>`
+        +trialPlanObservation(reading,direction);
       result.hidden=false;
       reveal.hidden=true;
+      practice.hidden=true;
+      if (practising) {
+        checkValues.textContent=`Compare p = ${trialPercent(reading.extreme,reading.total)} with your locked α = ${level}%.`;
+        checkForm.hidden=false;
+      } else {
+        result.insertAdjacentHTML('beforeend',trialPlanComparison(reading,plan));
+      }
       result.querySelector('h4').focus();
+    }
+
+    reveal.addEventListener('click',()=>showResult(false));
+    practice.addEventListener('click',()=>showResult(true));
+    checkForm.addEventListener('submit',event=>{
+      event.preventDefault();
+      const answer=new FormData(checkForm).get('comparison');
+      if (answer!==reading.outcome) {
+        checkFeedback.textContent=answer
+          ?'Compare the two percentages in order. Start with p and compare it with your locked α, then try again.'
+          :'Choose Below, Equal, or Above before checking your decision.';
+        checkFeedback.focus();
+        return;
+      }
+      checkForm.hidden=true;
+      result.insertAdjacentHTML('beforeend',
+        '<h4 tabindex="-1" aria-describedby="mlm-trial-plan-outcome">Correct decision</h4>'+trialPlanComparison(reading,plan));
+      result.querySelector('h4:last-of-type').focus();
     });
     restart.addEventListener('click',startPlan);
     activity.querySelector('[data-return]').addEventListener('click',()=>{

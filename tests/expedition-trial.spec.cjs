@@ -64,6 +64,21 @@ async function activate(page, control, touch) {
   }
 }
 
+async function selectRadio(page, group, index, touch) {
+  const radios = group.getByRole('radio');
+  const target = radios.nth(index);
+  if (touch) await target.tap();
+  else {
+    const checked = group.getByRole('radio', { checked: true });
+    await tabTo(page, await checked.count() ? checked : radios.first());
+    await page.keyboard.press('Space');
+    const count = await radios.count();
+    for (let step = 0; step < count && !await target.isChecked(); step++) await page.keyboard.press('ArrowRight');
+    await expect(target).toBeFocused();
+  }
+  await expect(target).toBeChecked();
+}
+
 async function answerFirst(page, touch, fromExplore) {
   await activate(page, button(page, fromExplore ? 'Start challenge' : 'Challenge'), touch);
   await expect(page.getByRole('heading', { name: /Which design best supports/ })).toBeVisible();
@@ -570,16 +585,7 @@ for (const input of ['keyboard', 'touch']) {
       { example: 1, question: 2, level: 2, exact: '2/20 (10%)', decision: equal, cutoff: '|D| ≥ 3' },
     ];
 
-    async function select(group, index) {
-      const radios = group.getByRole('radio');
-      if (touch) await radios.nth(index).tap();
-      else {
-        await tabTo(page, radios.first());
-        await page.keyboard.press('Space');
-        for (let step = 0; step < index; step++) await page.keyboard.press('ArrowRight');
-      }
-      await expect(radios.nth(index)).toBeChecked();
-    }
+    const select = (group, index) => selectRadio(page, group, index, touch);
 
     async function expectCovered() {
       const tree = await lab.ariaSnapshot();
@@ -669,6 +675,111 @@ for (const input of ['keyboard', 'touch']) {
     expect(await seedRows(significance)).toEqual(originalRows);
     expect(await trace.innerHTML()).toBe(originalTrace);
     expect(await frequencyTable(page).innerHTML()).toBe(originalFrequencies);
+    expect(await save(page)).toEqual(original);
+    await expect(xp(page)).toHaveText('0 XP');
+  });
+
+  test('the Expedition Trial lets learners check their own significance decision by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const plan = explorer(page).getByRole('region', { name: 'Plan a test' });
+    const practice = plan.getByRole('form', { name: 'Practice the decision' });
+    const choices = practice.getByRole('group', { name: 'How does p compare with α?' });
+    const feedback = practice.getByRole('status');
+    const check = button(practice, 'Check decision');
+    const choose = (name, scope = page) => activate(page, button(scope, name), touch);
+    const select = (name, index, scope = plan) => selectRadio(page, scope.getByRole('group', { name }), index, touch);
+    const lab = simulation(page);
+    const trace = lab.getByRole('table', { name: 'First 10 simulated draws' });
+    const settings = ['100 draws', 'Seed 2', '10%'];
+    const trials = [
+      { direction: 'Lower', question: 1, level: 1, alpha: 5, answer: 1, count: '1/20', p: 5, relation: '=', decision: 'Meets α at equality' },
+      { direction: 'Lower', question: 1, level: 2, alpha: 10, answer: 0, count: '1/20', p: 5, relation: '<', decision: 'Meets α' },
+      { direction: 'Lower', question: 1, level: 0, alpha: 1, answer: 2, count: '1/20', p: 5, relation: '>', decision: 'Above α' },
+      { direction: 'Upper', question: 0, level: 1, alpha: 5, answer: 2, count: '20/20', p: 100, relation: '>', decision: 'Above α' },
+    ];
+
+    async function expectUnanswered() {
+      expect(await plan.ariaSnapshot()).not.toMatch(/Meets α|Above α|p ≤ α|against no effect|no-effect model|Correct decision/);
+      await expect(plan.locator('#mlm-trial-plan-outcome')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+
+    await choose('Explore');
+    const original = await save(page);
+    await choose('A = [1, 2, 3]');
+    await choose('Lower');
+    for (const name of settings) await choose(name, lab);
+    const originalFrequencies = await frequencyTable(page).innerHTML();
+    const originalTrace = await trace.innerHTML();
+    await choose('Plan a test');
+
+    for (const [index, item] of trials.entries()) {
+      await select('Practice case', 1);
+      await select('Research question', item.question);
+      await select('Significance level (α)', item.level);
+      await choose('Lock plan', plan);
+      await expect(button(plan, 'Reveal result')).toBeFocused();
+      await expect(plan.getByRole('heading', { name: 'Observed result' })).toHaveCount(0);
+      await choose('Practice the decision', plan);
+      const observed = plan.getByRole('heading', { name: 'Observed result' });
+      await expect(observed).toBeFocused();
+      await expect(observed).toHaveAccessibleDescription(`Exact ${item.direction} tail ${item.count} (${item.p}%).`);
+      const summary = plan.locator('.mlm-trial-plan-summary');
+      await expect(summary).toContainText('Case 2');
+      await expect(summary).toContainText(item.direction);
+      await expect(summary).toContainText(item.alpha + '%');
+      await expect(plan.locator('.mlm-trial-scores')).toHaveText(['1 2 3', '4 5 6']);
+      await expect(plan).toContainText('Observed difference d = −3');
+      const values = `Compare p = ${item.p}% with your locked α = ${item.alpha}%.`;
+      await expect(practice).toContainText(values);
+      await expect(feedback).toHaveText('');
+      await expect(choices.getByRole('radio', { checked: true })).toHaveCount(0);
+      for (const name of ['Below', 'Equal', 'Above']) await expect(choices.getByRole('radio', { name })).toBeVisible();
+      await expectUnanswered();
+
+      if (index === 0) {
+        await activate(page, check, touch);
+        await expect(feedback).toHaveText('Choose Below, Equal, or Above before checking your decision.');
+        await expect(feedback).toBeFocused();
+        await expectUnanswered();
+        await selectRadio(page, choices, 2, touch);
+        await activate(page, check, touch);
+        await expect(feedback).toContainText('Start with p and compare it with your locked α');
+        await expect(feedback).toBeFocused();
+        await expect(choices.getByRole('radio', { name: 'Above' })).toBeChecked();
+        await expect(observed).toHaveAccessibleDescription('Exact Lower tail 1/20 (5%).');
+        await expect(practice).toContainText(values);
+        await expectUnanswered();
+      }
+
+      await selectRadio(page, choices, item.answer, touch);
+      await activate(page, check, touch);
+      const correct = plan.getByRole('heading', { name: 'Correct decision' });
+      await expect(correct).toBeFocused();
+      await expect(correct).toHaveAccessibleDescription(new RegExp(item.decision));
+      await expect(plan).toContainText(`${item.p}% ${item.relation} ${item.alpha}%`);
+      await expect(plan).toContainText('Using p ≤ α');
+      await expect(plan).toContainText(item.relation === '>'
+        ? 'falls short of the chosen threshold against no effect' : 'meets the chosen threshold against no effect');
+      await expect(plan).toContainText('Under the no-effect model, all 20 assignments are equally likely.');
+      await expect(practice).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await choose('Start a new plan', plan);
+      await expect(plan.getByRole('heading', { name: 'Plan a test' })).toBeFocused();
+      await expect(plan.getByRole('heading', { name: 'Observed result' })).toHaveCount(0);
+      await expect(plan.getByRole('radio', { name: 'Case 1' })).toBeChecked();
+      await expect(plan.locator('.mlm-trial-plan-check input:checked')).toHaveCount(0);
+      await expect(plan.locator('.mlm-trial-plan-check [role=status]')).toHaveText('');
+      await expectUnanswered();
+    }
+
+    await choose('Return to simulation', plan);
+    await expect(button(page, 'Plan a test')).toBeFocused();
+    await expect(plan).toHaveCount(0);
+    for (const name of settings) await expect(button(lab, name)).toHaveAttribute('aria-pressed', 'true');
+    expect(await frequencyTable(page).innerHTML()).toBe(originalFrequencies);
+    expect(await trace.innerHTML()).toBe(originalTrace);
     expect(await save(page)).toEqual(original);
     await expect(xp(page)).toHaveText('0 XP');
   });

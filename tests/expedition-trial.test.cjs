@@ -227,6 +227,8 @@ test('locked plans use the same scores and count the selected inclusive tail', (
 test('the second plan case uses the negative observation for each prespecified question', () => {
   for (const [direction, level, extreme, boundaries, outcome] of [
     ['lower', 5, 1, [-9], 'equal'],
+    ['lower', 10, 1, [-9], 'below'],
+    ['lower', 1, 1, [-9], 'above'],
     ['upper', 5, 20, [-9], 'above'],
     ['two-sided', 5, 2, [-9, 9], 'above'],
     ['two-sided', 10, 2, [-9, 9], 'equal'],
