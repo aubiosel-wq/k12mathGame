@@ -106,9 +106,14 @@
       .mlm-trial-plan-options label:has(input:checked){background:#e5edd7;border-color:#53785c}
       .mlm-trial-plan-options input{accent-color:#315840;flex:none;margin:0}
       .mlm-trial-plan-feedback{color:#863725}
-      .mlm-trial-plan-actions,.mlm-trial-plan-evidence,.mlm-trial-plan-check{margin-top:.85rem}
+      .mlm-trial-plan-actions,.mlm-trial-plan-evidence,.mlm-trial-plan-check,.mlm-trial-plan-count{margin-top:.85rem}
       .mlm-trial-plan-check .mlm-action{margin-top:.55rem}
-      .mlm-trial-plan-check [role=status]:empty{margin:0}
+      .mlm-trial-plan-check [role=status]:empty,.mlm-trial-plan-count [role=status]:empty{margin:0}
+      .mlm-trial-plan-count table{margin:.75rem 0}
+      .mlm-trial-plan-count label{display:grid;gap:.3rem;margin:.55rem 0;font-weight:650}
+      .mlm-trial-plan-count input{width:min(100%,10rem);min-height:44px;padding:.45rem .6rem;font:inherit;color:inherit;
+        border:1px solid #81967e;border-radius:6px;background:#fffdf5}
+      .mlm-trial-plan-count input[aria-invalid=true]{border-color:#863725}
       .mlm-trial-plan-selection{display:flex;gap:.6rem 1.3rem;flex-wrap:wrap;margin:.65rem 0}
       .mlm-trial-plan-selection dt{font-size:.85rem}
       .mlm-trial-plan-selection dd{margin:0;font-weight:700}
@@ -1245,7 +1250,7 @@
 
   function trialPlanEvidence(direction,level,example=0) {
     const {observed,frequencies,extreme,total}=trialReading(example,0,direction);
-    return {observed,extreme,total,outcome:trialSignificanceOutcome(extreme,total,level),
+    return {observed,frequencies,extreme,total,outcome:trialSignificanceOutcome(extreme,total,level),
       boundaries:frequencies.filter(row=>row.tied).map(row=>row.numerator)};
   }
 
@@ -1422,18 +1427,25 @@
     container.append(fieldset);
   }
 
-  function trialPlanObservation({observed,extreme,total},direction) {
+  function trialPlanObservation({observed}) {
     return `${trialGroups(observed)}
-      <p><strong>Observed difference d = ${trialThirds(observed.differenceNumerator,true)}</strong> (mean A − mean B).</p>
-      <p class="mlm-trial-proportion" id="mlm-trial-plan-tail">Exact ${trialTailRules[direction].label} tail
+      <p><strong>Observed difference d = ${trialThirds(observed.differenceNumerator,true)}</strong> (mean A − mean B).</p>`;
+  }
+
+  function trialPlanTail({extreme,total},direction) {
+    return `<p class="mlm-trial-proportion" id="mlm-trial-plan-tail">Exact ${trialTailRules[direction].label} tail
         <strong>${trialCountFraction(extreme,total)} (${trialPercent(extreme,total)})</strong>.</p>`;
   }
 
+  function trialPlanCutoff(numerator,direction) {
+    const {formula}=trialTailRules[direction];
+    return direction==='two-sided'?formula.replace('|d|',trialThirds(Math.abs(numerator))):formula.replace('d',trialThirds(numerator,true));
+  }
+
   function trialPlanComparison({observed,extreme,total,boundaries,outcome},{direction,level}) {
-    const {label,formula}=trialTailRules[direction];
+    const {label}=trialTailRules[direction];
     const difference=observed.differenceNumerator;
-    const signedDifference=trialThirds(difference,true);
-    const cutoff=direction==='two-sided'?formula.replace('|d|',trialThirds(Math.abs(difference))):formula.replace('d',signedDifference);
+    const cutoff=trialPlanCutoff(difference,direction);
     const opposite=(direction==='upper' && difference<0) || (direction==='lower' && difference>0);
     const evidence=outcome==='above'?'falls short of the chosen threshold':'meets the chosen threshold';
     const symbols={below:'&lt;',equal:'=',above:'&gt;'};
@@ -1445,6 +1457,101 @@
         <strong>${cutoff}</strong> counts assignments at least as extreme as the observed difference, including
         ${boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ')} at the boundary.</p>
       ${opposite?`<p>The observed difference points opposite your planned direction. This cutoff includes ${extreme} of the ${total} assignments, giving a large one-sided tail.</p>`:''}`;
+  }
+
+  function trialPlanFrequencyTable({frequencies,total},showTail=false) {
+    return `<table aria-describedby="mlm-trial-plan-count-rule">
+      <caption>Signed frequencies of possible assignments</caption>
+      <thead><tr><th scope="col">Difference D</th><th scope="col">Assignments</th>${showTail?'<th scope="col">Counts?</th>':''}</tr></thead>
+      <tbody>${frequencies.map(({numerator,frequency,inTail})=>`<tr${showTail?` data-in-tail="${inTail}"`:''}>
+        <th scope="row">${trialThirds(numerator,true)}</th><td>${frequency}</td>${showTail?`<td>${inTail?'Yes':'No'}</td>`:''}</tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td>${total}</td>${showTail?'<td></td>':''}</tr></tfoot>
+    </table>`;
+  }
+
+  function trialPlanCountView(container,continueToDecision) {
+    const section=document.createElement('section');
+    section.className='mlm-trial-plan-count';
+    section.setAttribute('aria-labelledby','mlm-trial-plan-count-title');
+    section.hidden=true;
+    section.innerHTML=`<h4 id="mlm-trial-plan-count-title">Count the tail</h4>
+      <p id="mlm-trial-plan-count-rule"></p>
+      <div data-count-table></div>
+      <form aria-label="Tail count">
+        <p>Add the frequencies of the differences that meet the locked rule.</p>
+        <p class="mlm-trial-plan-feedback" id="mlm-trial-plan-count-feedback" role="status" tabindex="-1"></p>
+        <label>Assignments in the tail
+          <input type="text" inputmode="numeric" autocomplete="off" aria-describedby="mlm-trial-plan-count-feedback">
+        </label>
+        <button class="mlm-action" type="submit">Check count</button>
+      </form>
+      <div data-count-result></div>
+      <button class="mlm-action" type="button" data-count-next hidden>Continue to decision</button>`;
+    container.append(section);
+
+    const rule=section.querySelector('#mlm-trial-plan-count-rule');
+    const table=section.querySelector('[data-count-table]');
+    const form=section.querySelector('form'), input=form.querySelector('input');
+    const feedback=form.querySelector('[role=status]');
+    const result=section.querySelector('[data-count-result]');
+    const next=section.querySelector('[data-count-next]');
+    let evidence,direction;
+
+    function feedbackFor(message) {
+      input.setAttribute('aria-invalid','true');
+      feedback.textContent=message;
+      feedback.focus();
+    }
+
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const text=input.value.trim(), count=Number(text);
+      if (!/^\d+$/.test(text) || count>evidence.total) {
+        feedbackFor(`Enter a whole number from 0 to ${evidence.total}.`);
+        return;
+      }
+      if (count!==evidence.extreme) {
+        feedbackFor(direction==='two-sided'
+          ?'Check both signs of D. Include differences exactly at the cutoff when you add the frequencies.'
+          :'Include differences equal to the cutoff when you add the frequencies for the locked rule.');
+        return;
+      }
+      const qualifying=evidence.frequencies.filter(row=>row.inTail).map(row=>trialThirds(row.numerator,true));
+      const boundaries=evidence.boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ');
+      const explanation=qualifying.length===evidence.frequencies.length?'All ten differences qualify.'
+        :`Qualifying D values are ${qualifying.join(' and ')}.`;
+      table.innerHTML=trialPlanFrequencyTable(evidence,true);
+      result.innerHTML=`<h4 tabindex="-1" aria-describedby="mlm-trial-plan-tail mlm-trial-plan-count-explanation">Tail count confirmed</h4>
+        ${trialPlanTail(evidence,direction)}
+        <p id="mlm-trial-plan-count-explanation">${explanation} The rule includes equality at the boundary ${boundaries}.</p>`;
+      form.hidden=true;
+      next.hidden=false;
+      result.querySelector('h4').focus();
+    });
+    next.addEventListener('click',continueToDecision);
+
+    return {
+      show(reading,tailDirection) {
+        evidence=reading;
+        direction=tailDirection;
+        const cutoff=trialPlanCutoff(evidence.observed.differenceNumerator,direction);
+        rule.innerHTML=`Use the locked ${trialTailRules[direction].label} rule <strong>${cutoff}</strong>.
+          D is the mean difference A − B for a possible assignment. d is the observed mean difference.`;
+        table.innerHTML=trialPlanFrequencyTable(evidence);
+        section.hidden=false;
+      },
+      reset() {
+        section.hidden=true;
+        form.hidden=false;
+        form.reset();
+        input.removeAttribute('aria-invalid');
+        feedback.textContent='';
+        rule.replaceChildren();
+        table.replaceChildren();
+        result.replaceChildren();
+        next.hidden=true;
+      }
+    };
   }
 
   function trialPlanView(root) {
@@ -1490,6 +1597,7 @@
         <div class="mlm-switch">
           <button type="button" data-reveal>Reveal result</button>
           <button type="button" data-practice>Practice the decision</button>
+          <button type="button" data-count-tail>Count the tail</button>
         </div>
         <div class="mlm-trial-plan-evidence" hidden></div>
         <form class="mlm-trial-plan-check" aria-label="Practice the decision" hidden>
@@ -1515,9 +1623,12 @@
     const result=activity.querySelector('.mlm-trial-plan-evidence');
     const reveal=activity.querySelector('[data-reveal]'), restart=activity.querySelector('[data-new-plan]');
     const practice=activity.querySelector('[data-practice]');
+    const countTail=activity.querySelector('[data-count-tail]');
+    const observationActions=[reveal,practice,countTail];
     const checkForm=activity.querySelector('.mlm-trial-plan-check');
     const checkValues=checkForm.querySelector('[data-compare-values]');
     const checkFeedback=checkForm.querySelector('[role=status]');
+    const counter=trialPlanCountView(locked,()=>showResult(true));
     let plan,reading;
 
     function startPlan() {
@@ -1528,14 +1639,14 @@
       feedback.textContent='';
       locked.hidden=true;
       summary.replaceChildren();
-      reveal.hidden=false;
-      practice.hidden=false;
+      for (const action of observationActions) action.hidden=false;
       result.hidden=true;
       result.replaceChildren();
       checkForm.hidden=true;
       checkForm.reset();
       checkValues.textContent='';
       checkFeedback.textContent='';
+      counter.reset();
       restart.hidden=true;
       title.focus();
     }
@@ -1556,6 +1667,7 @@
       }
       const example=Number(choices.get('example'));
       plan={example,direction,level};
+      reading=trialPlanEvidence(direction,level,example);
       summary.innerHTML=`<p>${trialPlanQuestions[direction]}</p>
         <dl class="mlm-trial-plan-selection">
           <div><dt>Practice case</dt><dd>${trialPlanCases[example]}</dd></div>
@@ -1567,26 +1679,35 @@
       restart.hidden=false;
       reveal.focus();
     });
-    function showResult(practising) {
-      const {example,direction,level}=plan;
-      reading=trialPlanEvidence(direction,level,example);
-      const description=practising?'mlm-trial-plan-tail':'mlm-trial-plan-tail mlm-trial-plan-outcome';
+    function showObservation(description) {
       result.innerHTML=`<h4 tabindex="-1" aria-describedby="${description}">Observed result</h4>`
-        +trialPlanObservation(reading,direction);
+        +trialPlanObservation(reading);
       result.hidden=false;
-      reveal.hidden=true;
-      practice.hidden=true;
+      for (const action of observationActions) action.hidden=true;
+      return result.querySelector('h4');
+    }
+
+    function showResult(practising) {
+      counter.reset();
+      const {direction,level}=plan;
+      const description=practising?'mlm-trial-plan-tail':'mlm-trial-plan-tail mlm-trial-plan-outcome';
+      const heading=showObservation(description);
+      result.insertAdjacentHTML('beforeend',trialPlanTail(reading,direction));
       if (practising) {
         checkValues.textContent=`Compare p = ${trialPercent(reading.extreme,reading.total)} with your locked α = ${level}%.`;
         checkForm.hidden=false;
       } else {
         result.insertAdjacentHTML('beforeend',trialPlanComparison(reading,plan));
       }
-      result.querySelector('h4').focus();
+      heading.focus();
     }
 
     reveal.addEventListener('click',()=>showResult(false));
     practice.addEventListener('click',()=>showResult(true));
+    countTail.addEventListener('click',()=>{
+      counter.show(reading,plan.direction);
+      showObservation('mlm-trial-plan-count-rule').focus();
+    });
     checkForm.addEventListener('submit',event=>{
       event.preventDefault();
       const answer=new FormData(checkForm).get('comparison');

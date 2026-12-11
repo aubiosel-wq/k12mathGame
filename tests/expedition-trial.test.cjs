@@ -219,7 +219,7 @@ test('locked plans use the same scores and count the selected inclusive tail', (
   ]) {
     assert.deepEqual(snapshot(model.planEvidence(direction, level)), {
       observed: { a: [4, 5, 6], b: [1, 2, 3], sumA: 15, sumB: 6, differenceNumerator: 9 },
-      extreme, total: 20, outcome, boundaries,
+      frequencies: read(0, 0, direction).frequencies, extreme, total: 20, outcome, boundaries,
     });
   }
 });
@@ -235,7 +235,25 @@ test('the second plan case uses the negative observation for each prespecified q
   ]) {
     assert.deepEqual(snapshot(model.planEvidence(direction, level, 2)), {
       observed: { a: [1, 2, 3], b: [4, 5, 6], sumA: 6, sumB: 15, differenceNumerator: -9 },
-      extreme, total: 20, outcome, boundaries,
+      frequencies: read(2, 0, direction).frequencies, extreme, total: 20, outcome, boundaries,
     });
+  }
+});
+
+test('the counting step sums the frequencies of all and only the qualifying signed rows', () => {
+  const counts = [[-9, 1], [-7, 1], [-5, 2], [-3, 3], [-1, 3], [1, 3], [3, 3], [5, 2], [7, 1], [9, 1]];
+  for (const [example, direction, level, expected, outcome] of [
+    [2, 'lower', 5, [-9], 'equal'],
+    [2, 'two-sided', 10, [-9, 9], 'equal'],
+    [2, 'upper', 5, counts.map(([numerator]) => numerator), 'above'],
+    [0, 'upper', 5, [9], 'equal'],
+  ]) {
+    const evidence = snapshot(model.planEvidence(direction, level, example));
+    assert.deepEqual(evidence.frequencies.map(row => [row.numerator, row.frequency]), counts);
+    assert.equal(evidence.frequencies.reduce((sum, row) => sum + row.frequency, 0), 20);
+    const qualifying = evidence.frequencies.filter(row => row.inTail);
+    assert.deepEqual(qualifying.map(row => row.numerator), expected);
+    assert.equal(qualifying.reduce((sum, row) => sum + row.frequency, 0), evidence.extreme);
+    assert.equal(evidence.outcome, outcome);
   }
 });
