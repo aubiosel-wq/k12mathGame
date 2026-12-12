@@ -99,6 +99,16 @@ test('Birdwatchers starts with two observations and keeps the ruler and both que
   assert.deepEqual([ruler.model.type, ruler.model.a, ruler.model.b], ['line', 2, 9]);
 });
 
+test('Scaled Map Key keeps the scale example and distinguishes books from nail counts', () => {
+  const { window } = visit('#lesson/3-data', {});
+  const lesson = window.PRIMARY_LESSONS.find(item => item.id === '3-data');
+  assert.deepEqual([lesson.model.type, lesson.model.a, lesson.model.b], ['groups', 4, 5]);
+  assert.deepEqual([...lesson.prereqs], ['2-graphs', '3-groups', '3-fractions']);
+  assert.deepEqual([...lesson.connections], ['4-plots']);
+  assert.match(lesson.approaches[2].text, /Multiply the number of stars.*count the Xs/);
+  assert.deepEqual(Array.from(lesson.challenges, q => q.options[q.answer]), ['24', 'Three nails measure 2½ inches']);
+});
+
 test('Ribbon Line Plot matches Picture it and preserves the fraction lessons and challenge order', () => {
   const lessons = visit('#lesson/4-plots', {}).window.PRIMARY_LESSONS;
   const plot = lessons.find(item => item.id === '4-plots');

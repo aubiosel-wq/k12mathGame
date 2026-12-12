@@ -101,6 +101,35 @@
       .mlm-switch button,.mlm-action{font:inherit;font-size:.88rem;line-height:1.35;border:1px solid #a5b198;background:#faf9ed;color:#304b37;border-radius:7px;min-height:40px;padding:.4rem .8rem;cursor:pointer}
       .mlm-switch button[aria-pressed=true],.mlm-action{background:#315840;color:#fff8dc;border-color:#315840}
       .mlm-action{justify-self:start}.mlm-action:disabled{cursor:default;opacity:.6}
+      .mlm-map-views{display:flex;gap:.4rem;margin:0 0 .65rem}
+      .mlm-map-views button{flex:1;min-height:44px;font-weight:650}
+      .mlm-map-views button[aria-pressed=true]{box-shadow:inset 0 -4px #efbd62}
+      .mlm-map-views button[aria-pressed=false] span{display:none}
+      .mlm-map-key .mlm-caption{margin-bottom:.45rem}
+      .mlm-map-key .mlm-stage{padding:.55rem;background:#f2f5e8}
+      .mlm-map-key .mlm-plot-stack{height:8.75rem}
+      .mlm-map-key .mlm-plot-ticks span{max-width:3.2rem;font:700 1.05rem/2rem system-ui,sans-serif}
+      .mlm-map-key .mlm-plot-axis{margin:0 0 .35rem}
+      .mlm-map-key .mlm-plot-ticks input:focus-visible{outline:3px solid #a16a18}
+      .mlm-map-key .mlm-plot-stack.selected::after{width:4px;height:15px}
+      .mlm-map-key .mlm-note{margin-top:.2rem;font-size:.94rem;color:#31503b}
+      .mlm-map-key .mlm-controls{gap:.35rem;margin-top:.55rem}
+      .mlm-map-key .mlm-length-plot .mlm-controls button{padding:.35rem .15rem;font-size:.9rem;white-space:nowrap}
+      .mlm-map-key .mlm-length-plot .mlm-controls .mlm-action{flex:1.85}
+      .mlm-book-key{font-size:.92rem;display:flex;align-items:center;justify-content:center;gap:.65rem;font-weight:700}
+      .mlm-book-key svg{flex:none}
+      .mlm-book-stars{margin:.5rem 0;padding:.45rem .25rem;display:flex;justify-content:center;align-items:center;
+        background:#fffdf6;border-radius:8px;border-bottom:3px solid #c79c5e}
+      .mlm-book-stars svg{width:16.66%;max-width:62px;display:block}
+      .mlm-map-key .mlm-book-scale{display:grid;grid-template-columns:1fr}
+      .mlm-book-step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.5rem;align-items:center}
+      .mlm-book-step button{font:700 1.3rem system-ui;padding:0}
+      .mlm-book-step button[aria-disabled=true]{color:#786f56;background:#f1efdf;cursor:default}
+      .mlm-book-step .mlm-control{gap:0}
+      .mlm-book-step .mlm-control input{height:31px;outline-offset:-1px}
+      .mlm-book-step .mlm-control>span{font-size:.92rem}
+      .mlm-book-scale button{min-height:44px}
+      .mlm-book-scale>button{justify-self:end}
       .mlm-options{margin:.85rem 0 0;padding:0;border:0}.mlm-options legend{font-size:.88rem;font-weight:650;margin-bottom:.4rem}
       .mlm-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:.4rem;margin:.6rem 0 .8rem}
       .mlm-row{border:1px solid #c5ceaf;background:#f9faec;border-radius:8px;padding:.6rem .5rem;text-align:center;overflow-wrap:anywhere;font-size:.88rem}
@@ -381,7 +410,7 @@
 
   // Each tick identifies a measurement. The number of stacked marks is its frequency.
   function lengthPlot(root,controls,{
-    title,item,items,unit,steps,format,icon,initial,choice,capacity,canClear,reading,report
+    title,item,items,unit,steps,format,icon,initial,choice,capacity,canClear,includeEmpty=false,resetMessage,reading,report
   }) {
     const lengths=Array.from({length:steps},(_,i)=>i+1);
     const key=`Each X stands for one ${item}.`;
@@ -426,7 +455,7 @@
       ).join('');
       const rows=lengths.map((length,i)=>reading(length,counts[i]));
       const summary=report?.(sample,counts) || '';
-      description.textContent=[key,total,...rows.filter((_,i)=>counts[i]),summary].filter(Boolean).join(' ');
+      description.textContent=[key,total,...rows.filter((_,i)=>includeEmpty||counts[i]),summary].filter(Boolean).join(' ');
       table.querySelector('tbody').innerHTML=lengths.map((length,i)=>
         `<tr><th scope="row">${format(length)}</th><td>${counts[i]}</td></tr>`).join('');
       table.querySelector('tfoot td').textContent=sample.length;
@@ -455,7 +484,7 @@
     });
     controls.querySelector('[data-reset]').addEventListener('click',()=>{
       sample=initial.slice();
-      select(choice,canClear?'Example restored.':`Back to ${measure(initial[0])} and ${measure(initial[1])}.`);
+      select(choice,resetMessage||`Back to ${measure(initial[0])} and ${measure(initial[1])}.`);
     });
     draw();
   }
@@ -520,7 +549,7 @@
     }
     lengthPlot(root,controls,{
       title:'Ribbon',item:'scrap',items:'Scraps',unit:'m',steps:8,format,initial:eighths,
-      choice:4,capacity:8,canClear:true,report,
+      choice:4,capacity:8,canClear:true,resetMessage:'Example restored.',report,
       icon:path('M6 9L2 22L9 19L13 25L18 10M22 10L30 25L32 19L39 21L33 8','#84482f',1.5,'#e59168')+
         path('M17 11Q0 -6 4 14Q5 22 18 16L22 16Q38 23 36 8Q34 0 22 11Z','#84482f',1.5,'#f5bb83')+
         rect(16,9,8,9,'#f9d279','#84482f',3),
@@ -530,6 +559,121 @@
     const names=['One eighth','One quarter','Three eighths','One half','Five eighths','Three quarters','Seven eighths'];
     root.querySelectorAll('input[type=radio]').forEach((tick,i)=>{
       tick.setAttribute('aria-description',i===7?'One meter':names[i]+' of a meter');
+    });
+  }
+
+  function scaledMapView({a,b},root,controls,display) {
+    root.classList.add('mlm-map-key');
+    // Build both models once. Switching only hides a panel, so its controls and draft survive.
+    const picture=document.createElement('div');
+    picture.append(...root.children);
+    const plot=picture.cloneNode(true);
+    picture.id='mlm-books';
+    plot.id='mlm-nails';
+    const views=document.createElement('div');
+    views.className='mlm-switch mlm-map-views';
+    views.setAttribute('role','group');
+    views.setAttribute('aria-label','Choose a graph');
+    views.innerHTML=`<button type="button" aria-controls="mlm-books"><span aria-hidden="true">✓ </span>Picture graph</button>
+      <button type="button" aria-controls="mlm-nails"><span aria-hidden="true">✓ </span>Line plot</button>`;
+    const panels=[picture,plot];
+    function show(index) {
+      panels.forEach((panel,i)=>{
+        panel.hidden=i!==index;
+        views.children[i].setAttribute('aria-pressed',String(i===index));
+      });
+    }
+    panels.forEach((_,i)=>views.children[i].addEventListener('click',()=>show(i)));
+    show(0);
+    root.append(views,picture,plot);
+
+    // Keep the book key separate so the only stars in the picture are the ones to count.
+    picture.querySelector('[aria-live]').setAttribute('role','status');
+    const caption=picture.querySelector('.mlm-caption');
+    const star=`<svg data-star viewBox="0 0 48 48" aria-hidden="true">
+      ${path('M24 3L30.5 16L45 18L34.5 28.5L37 43L24 36L11 43L13.5 28.5L3 18L17.5 16Z','#865416',2,'#f8c451')}
+      ${path('M11 21L20 19L24 11','#fff3ad',3)}</svg>`;
+    const books=n=>plural(n,'book');
+    function shelf(n) {
+      const colors=['#467c6c','#c97645','#7894a4','#ac615a'];
+      const spines=array(n,i=>{
+        const x=i*8+1,y=3+3*(i%3);
+        return rect(x,y,7,27-y,colors[i%4],'#314936',1)+path(`M${x+2} ${y+5}h3M${x+2} 22h3`,'#fff6cb',1.5);
+      });
+      return `<svg width="${8*n+2}" height="30" aria-hidden="true">${spines}${rect(0,27,n*8+2,3,'#946135')}</svg>`;
+    }
+    const values=[a,b];
+    controls.classList.add('mlm-book-scale','mlm-switch');
+    const sliders=['Groups','Items per group'].map((name,i)=>{
+      const row=document.createElement('div');
+      row.className='mlm-book-step';
+      controls.append(row);
+      const limit=i===0?6:12;
+      const unit=i===0?'star':'book per star';
+      function step(delta) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=delta<0?'−':'+';
+        button.setAttribute('aria-label',`One ${delta<0?'fewer':'more'} ${unit}`);
+        button.addEventListener('click',()=>{
+          if(button.getAttribute('aria-disabled')!=='true') slider.set(values[i]+delta);
+        });
+        row.append(button);
+        return button;
+      }
+      const minus=step(-1);
+      const slider=range(row,name,values[i],1,limit,1,n=>{
+        values[i]=n;
+        draw();
+      },n=>i===0?plural(n,'star'):books(n));
+      const plus=step(1);
+      return {slider,minus,plus,limit};
+    });
+    function draw() {
+      const [count,scale]=values, total=count*scale;
+      const stars=plural(count,'star');
+      const key=`One star stands for ${books(scale)}.`;
+      const alt=`${stars}. ${key} ${books(total)} in all.`;
+      caption.textContent=`${stars} ${count===1?'shows':'show'} ${books(total)} in all.`;
+      const graph=`<div class="mlm-book-key">${shelf(scale)}${key}</div>
+        <div class="mlm-book-stars" role="img" aria-label="${alt}">${star.repeat(count)}</div>`;
+      display(graph,`${count} × ${scale} = ${total}`,`${plural(count,'group')} of ${scale} = ${books(total)}`,false);
+      sliders.forEach(({minus,plus,limit},i)=>{
+        minus.setAttribute('aria-disabled',String(values[i]===1));
+        plus.setAttribute('aria-disabled',String(values[i]===limit));
+      });
+    }
+    const reset=document.createElement('button');
+    reset.type='button';
+    reset.textContent='Reset';
+    reset.addEventListener('click',()=>{
+      values[0]=a;
+      values[1]=b;
+      sliders.forEach(({slider},i)=>slider.set(values[i],false));
+      draw();
+    });
+    controls.append(reset);
+    draw();
+
+    // The plot counts one observation per X. Indexing quarter-inch ticks keeps lengths exact.
+    const labels=['2','2¼','2½','2¾','3'];
+    const names=['No','One','Two','Three','Four','Five','Six','Seven','Eight'];
+    plot.querySelector('.mlm-caption').textContent='Pick a length, then record one nail.';
+    lengthPlot(plot,plot.querySelector('.mlm-controls'),{
+      title:'Nail',item:'nail',items:'Nails',unit:'inches',steps:labels.length,format:n=>labels[n-1],
+      initial:[],choice:1,capacity:names.length-1,canClear:true,includeEmpty:true,resetMessage:'Empty plot restored.',
+      icon:path('M7 22L25 4L30 9L12 26L4 27Z','#305249',1.5,'#9bb4b2')+
+        path('M19 4L22 1L34 13L31 16Z','#305249',1.5,'#c4d2ce'),
+      reading(n,count) {
+        const length=labels[n-1]+' inches';
+        if (count===1) return `One nail measures ${length}.`;
+        return `${names[count]} nails ${count?'each ':''}measure ${length}.`;
+      }
+    });
+    plot.querySelector('.mlm-plot-axis').append(' · Steps of ¼ inch');
+    const spoken=['Two','Two and a quarter','Two and a half','Two and three quarters','Three'];
+    plot.querySelectorAll('input[type=radio]').forEach((tick,i)=>{
+      tick.setAttribute('aria-description',spoken[i]+' inches');
     });
   }
 
@@ -2256,6 +2400,7 @@
     const {model,id}=lesson;
     if(id==='k-join') return burrowView(model,root,controls,display);
     if(id==='2-graphs') return leafPlotView(model,root,controls);
+    if(id==='3-data') return scaledMapView(model,root,controls,display);
     if(id==='4-plots') return ribbonPlotView(model,root,controls);
     let {a,b}=model, c=model.c??2, turn=32, counted=0;
     let draw, interaction;
