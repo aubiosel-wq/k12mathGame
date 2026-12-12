@@ -99,6 +99,23 @@ test('Birdwatchers starts with two observations and keeps the ruler and both que
   assert.deepEqual([ruler.model.type, ruler.model.a, ruler.model.b], ['line', 2, 9]);
 });
 
+test('Ribbon Line Plot matches Picture it and preserves the fraction lessons and challenge order', () => {
+  const lessons = visit('#lesson/4-plots', {}).window.PRIMARY_LESSONS;
+  const plot = lessons.find(item => item.id === '4-plots');
+  assert.deepEqual(Array.from(lessons.filter(item => item.model?.type === 'ribbon-plot'), item => item.id), ['4-plots']);
+  assert.deepEqual([...plot.model.eighths], [2, 4, 4, 6]);
+  assert.deepEqual([...plot.prereqs], ['3-data', '4-fraction-sum']);
+  assert.deepEqual([...plot.connections], ['5-plots']);
+  assert.deepEqual(Array.from(plot.challenges, q => q.options[q.answer]), ['1½ m', '½ m']);
+  for (const [id, type, a, b] of [
+    ['2-graphs', 'leaf-plot', 4, 6], ['2-rulers', 'line', 2, 9], ['3-data', 'groups', 4, 5],
+    ['4-fraction-whole', 'fraction', 3, 4], ['5-plots', 'fraction', 1, 2],
+  ]) {
+    const model = lessons.find(item => item.id === id).model;
+    assert.deepEqual([model.type, model.a, model.b], [type, a, b]);
+  }
+});
+
 test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
   const lesson = visit('#lesson/k-count', {});
   const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');

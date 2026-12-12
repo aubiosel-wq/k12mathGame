@@ -399,7 +399,7 @@
       "Measure ribbon scraps to the nearest quarter meter. Place one marker above the matching number for each scrap.",
       "Imagine one X above ¼, two above ½, and one above ¾. The highest stack tells which length appears most often.",
       "Each X stands for one object. Use the horizontal labels as the measured values and the number of Xs as their frequencies.",
-      model("fraction", 3, 4, "A three-quarter-meter scrap occupies three equal quarter-meter steps."),
+      {type: "ribbon-plot", eighths: [2, 4, 4, 6], caption: "Pick a length, then record a scrap."},
       question("A plot has two Xs above ¾ m. What is the combined length of those two ribbons?", "¾ m|1½ m|2 m|⅜ m", 1, "Two copies of three quarters make six quarters, or one and one half meters."),
       question("The longest scrap is ⅞ m and the shortest is ⅜ m. How much longer is the longest?", "¼ m|⅜ m|1¼ m|½ m", 3, "Seven eighths minus three eighths makes four eighths, or one half.")),
     lesson("4-angles", 5, "Turn the Signal Mirror", "4.MD.C",
