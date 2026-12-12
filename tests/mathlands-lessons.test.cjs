@@ -89,6 +89,20 @@ test('Bunny Burrow starts with the two story parts and keeps both challenges and
   }
 });
 
+test('The Sorting Baskets uses the same six identifiable buttons for two rules and keeps both questions', () => {
+  const lessons = visit('#lesson/k-sort', {}).window.PRIMARY_LESSONS;
+  const sorting = lessons.filter(item => item.model?.type === 'sorting');
+  assert.deepEqual(Array.from(sorting, item => item.id), ['k-sort']);
+  const [sort] = sorting;
+  const { buttons } = sort.model;
+  assert.deepEqual(Array.from(buttons, item => [item.color, item.shape, item.copy].join(' ').trim()).sort(), [
+    'Blue Circle 1', 'Blue Circle 2', 'Blue Square 1', 'Blue Square 2', 'Red Circle', 'Red Square'
+  ]);
+  assert.deepEqual([...sort.prereqs], ['k-count']);
+  assert.deepEqual([...sort.connections], ['k-compare', '1-data']);
+  assert.deepEqual(Array.from(sort.challenges, q => q.options[q.answer]), ['Red square and red circle', 'Plain']);
+});
+
 test('Birdwatchers starts with two observations and keeps the ruler and both questions', () => {
   const lessons = visit('#lesson/2-graphs', {}).window.PRIMARY_LESSONS;
   const chart = lessons.find(lesson => lesson.id === '2-graphs');

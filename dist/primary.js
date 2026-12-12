@@ -71,7 +71,11 @@
       "Collect leaves and stones on a walk. Put leaves in one basket and stones in another. Count each basket.",
       "Draw a row for round buttons and another for square buttons. Put a dot beside the matching row for each button.",
       "Pick one sorting rule. Put each object in its group. Compare how many each group holds.",
-      model("groups", 2, 3, "Count the items in each equal-sized sample group."),
+      {type: "sorting", caption: "Pick a button. Then pick its basket.", buttons: [
+        {color: "Red", shape: "Circle"}, {color: "Blue", shape: "Square", copy: 1},
+        {color: "Blue", shape: "Circle", copy: 1}, {color: "Blue", shape: "Circle", copy: 2},
+        {color: "Red", shape: "Square"}, {color: "Blue", shape: "Square", copy: 2}
+      ]},
       question("Your rule is color. Which two buttons go together?", "Red circle and blue circle|Red square and red circle|Blue star and yellow star|Green square and blue square", 1, "Both red buttons have the same color."),
       question("A basket has two striped socks and four plain socks. Which group has more?", "Striped|They are equal|Neither|Plain", 3, "Four plain socks outnumber two striped socks.")),
     lesson("k-shapes", 5, "Shapes Around Camp", "K.G.A K.G.B",

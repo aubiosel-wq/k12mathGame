@@ -35,6 +35,35 @@
       .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
       .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
       .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-sort{max-width:642px;margin:auto;display:grid;gap:10px;text-align:center;container-type:inline-size}
+      .mlm-sort button{border:1px solid #a9baa0;background:#fffdf6;min-height:44px;border-radius:10px;
+        font-weight:700;line-height:1.2;padding:5px;scroll-margin-block:5rem}
+      .mlm-sort button:focus-visible{outline:3px solid #904b0e;outline-offset:2px}
+      .mlm-sort button:disabled{color:#65715f;background:#f1f2e9}
+      .mlm-sort-rules,.mlm-sort-tools{display:flex;align-items:center;gap:8px;font-weight:700}
+      .mlm-sort-rules button{flex:1}
+      .mlm-sort-rules [aria-pressed=true]{background:#315840;border-color:#315840;color:white}
+      .mlm-sort [aria-pressed=true]::before{content:'✓';margin-right:.3em}
+      .mlm-sort-tools strong{margin-right:auto;font-size:1.1rem}
+      .mlm-sort-tools button{padding-inline:.8rem}
+      .mlm-sort-tray,.mlm-sort-baskets{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+      @container (min-width:630px){.mlm-sort-tray{grid-template-columns:repeat(6,minmax(0,1fr))}}
+      .mlm-sort-tray>div{border-radius:10px;min-height:76px;background:#eff2e6;outline:1px dashed #bcc8ae;outline-offset:-2px}
+      .mlm-sort-tray button{width:100%;height:100%;position:relative;font-size:.88rem;padding:5px 1px}
+      .mlm-sort-tray [aria-pressed=true]{background:#e0edd7;border-color:#34583d;box-shadow:inset 0 0 0 2px #34583d}
+      .mlm-sort-tray [aria-pressed=true]::before{position:absolute;top:4px;right:3px;font-size:1rem}
+      .mlm-sort-tray svg{display:block;width:44px;margin:0 auto 3px}
+      .mlm-sort [role=status]{display:grid;align-content:center;min-height:3.4em;border-radius:10px;
+        line-height:1.3;padding:6px 9px;font-weight:650;background:#e7efdc}
+      .mlm-sort [role=status].retry{color:#78400f;background:#fff0d2}
+      .mlm-sort-baskets{grid-template-columns:1fr 1fr;gap:12px}
+      .mlm-sort-baskets button{padding:0;border-radius:9px 9px 23px 23px;border:2px solid #aa783d;background:#faedcb;
+        box-shadow:inset 0 -5px #ebcf91;background-image:repeating-linear-gradient(45deg,#bb8f3422 0 3px,transparent 3px 8px)}
+      .mlm-sort-baskets b{display:flex;align-items:center;justify-content:center;gap:.5rem;background:#f4deb1;
+        border-radius:7px 7px 0 0;padding:4px;border-bottom:2px solid #c1995e;color:#553d24}
+      .mlm-sort-baskets strong{background:#fffaf0;min-width:1.5em;padding:.15em;border-radius:1em;font-size:1.2rem}
+      .mlm-sort-baskets span{display:flex;align-items:center;justify-content:center;min-height:54px;padding:4px 5px 8px}
+      .mlm-sort-baskets svg{width:25%;max-width:42px}
       .mlm-burrow{display:flex;flex-wrap:wrap;align-items:center;column-gap:1.5rem}
       .mlm-burrow .mlm-caption{flex-basis:100%}
       .mlm-burrow .mlm-stage{flex:1.3 1 340px;min-width:0;background:#eef4df;padding:.4rem .4rem .75rem}
@@ -326,6 +355,103 @@
     const bunnies=n=>plural(n,'bunny','bunnies');
     const description=`${bunnies(there)} at the burrow, then ${bunnies(arriving)} hopping over. ${bunnies(total)} in all. ${plural(10-total,'empty spot')}.`;
     return `<svg class="mlm-svg" role="img" aria-label="${description}" viewBox="0 0 360 218"><g aria-hidden="true">${scene}${slots}</g></svg>`;
+  }
+
+  function sewingButton({color,shape,copy}) {
+    const red=color==='Red';
+    const [rim,face,edge]=red?['#ff8d77','#dd4940','#8e2d29']:['#7fc5f6','#267bc3','#154c81'];
+    const layer=(inset,y,fill,stroke)=>shape==='Circle'
+      ?circle(24,y,21-inset,fill,stroke)
+      :rect(3+inset,y-21+inset,42-2*inset,42-2*inset,fill,stroke,7-inset/2);
+    const holes=(red?[22]:[17,27]).map(y=>[19,29].map(x=>circle(x,y,3,edge)+circle(x,y+1,2,'#fff7e0')).join('')).join('');
+    return `<svg viewBox="0 0 48 48" aria-hidden="true">
+      ${layer(0,25,edge,edge)}${layer(0,22,rim,edge)}${layer(5,22,face,edge)}${holes}
+      ${copy?circle(39,39,8,'#fffdf6',edge)+label(39,39,copy,13,edge):''}
+    </svg>`;
+  }
+
+  function sortingView({buttons,caption},root) {
+    const rules={color:['Red','Blue'],shape:['Circle','Square']};
+    const names=buttons.map(({color,shape,copy})=>`${color} ${shape.toLowerCase()}${copy?' '+copy:''}`);
+    const placed=[]; // Only successful placements, in undo order. Counts come from these same indices.
+    let rule='color', selected=null;
+    root.classList.add('mlm-sort');
+    root.innerHTML=`<div class="mlm-sort-rules" role="group" aria-label="Sort by">Sort by
+        <button type="button" data-rule="color" aria-label="Color">Color</button>
+        <button type="button" data-rule="shape" aria-label="Shape">Shape</button>
+      </div>
+      <div class="mlm-sort-tools"><strong></strong><button type="button">Undo</button><button type="button">Reset</button></div>
+      <div class="mlm-sort-tray" role="group" aria-label="Buttons to sort">
+        ${buttons.map((item,i)=>`<div><button type="button" aria-label="${names[i]}">${sewingButton(item)}${names[i]}</button></div>`).join('')}
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true"><span></span><span class="visually-hidden"></span></div>
+      <div class="mlm-sort-baskets" role="group" aria-label="Baskets">
+        ${array(2,()=>'<button type="button"><b></b><span></span></button>')}
+      </div>`;
+    const ruleButtons=root.querySelectorAll('[data-rule]');
+    const [undo,reset]=root.querySelectorAll('.mlm-sort-tools button');
+    const tiles=[...root.querySelectorAll('.mlm-sort-tray button')];
+    const marks=tiles.map(tile=>tile.querySelector('svg'));
+    const baskets=root.querySelectorAll('.mlm-sort-baskets button');
+    const status=root.querySelector('[role=status]');
+
+    function draw(message,retry=false) {
+      const left=buttons.length-placed.length;
+      const groups=rules[rule].map(name=>placed.filter(i=>buttons[i][rule]===name));
+      ruleButtons.forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.rule===rule));
+      root.querySelector('.mlm-sort-tools strong').textContent=`${left} left`;
+      undo.disabled=!placed.length;
+      tiles.forEach((tile,i)=>{
+        tile.hidden=placed.includes(i);
+        tile.setAttribute('aria-pressed',selected===i);
+        if(!tile.hidden && marks[i].parentNode!==tile) tile.prepend(marks[i]);
+      });
+      baskets.forEach((basket,j)=>{
+        const name=rules[rule][j], group=groups[j];
+        basket.setAttribute('aria-label',`${name} basket, ${plural(group.length,'button')}`);
+        basket.setAttribute('aria-description',group.map(i=>names[i]).join(', ')||'Empty');
+        basket.querySelector('b').innerHTML=`${name} <strong>${group.length}</strong>`;
+        basket.querySelector('span').replaceChildren(...group.map(i=>marks[i]));
+      });
+      const [a,b]=groups.map(group=>group.length);
+      if(!left) message=a===b ? `${a} circles and ${b} squares. The groups are equal!` : `Blue has ${b-a} more than red!`;
+      status.classList.toggle('retry',retry);
+      status.firstElementChild.textContent=message;
+      status.lastElementChild.textContent=` ${rules[rule][0]} ${a}. ${rules[rule][1]} ${b}. ${left} left.`;
+    }
+
+    function start(next) {
+      rule=next;
+      selected=null;
+      placed.length=0;
+      draw(rule==='color'?'Sort by color. Match red or blue.':'Sort by shape. Match circles or squares.');
+    }
+    ruleButtons.forEach(btn=>btn.onclick=()=>{if(rule!==btn.dataset.rule) start(btn.dataset.rule);});
+    reset.onclick=()=>start(rule);
+    undo.onclick=event=>{
+      const i=placed.pop();
+      selected=null;
+      draw(`${names[i]} is back. Pick a button.`);
+      if(!placed.length || !event.detail) tiles[i].focus();
+    };
+    tiles.forEach((tile,i)=>tile.onclick=event=>{
+      selected=i;
+      draw(`${names[i]}. Pick its ${rule} basket.`);
+      if(!event.detail) baskets[0].focus();
+    });
+    baskets.forEach((basket,j)=>basket.onclick=event=>{
+      if(selected===null) return draw(caption);
+      const match=buttons[selected][rule];
+      if(match!==rules[rule][j]) return draw(`Sort by ${rule}. Try the ${match.toLowerCase()} basket.`,true);
+      const i=selected;
+      placed.push(i);
+      selected=null;
+      const bothRed=buttons[i].color==='Red' && placed.filter(k=>buttons[k].color==='Red').length===2;
+      const redMessage=rule==='color'?'Both are red! A circle and a square can go together.':'Both are red. A circle and a square go in different baskets.';
+      draw(bothRed?redMessage:`${names[i]} fits! Pick another button.`);
+      if(!event.detail) tiles.find(tile=>!tile.hidden)?.focus();
+    });
+    draw(caption);
   }
 
   function burrowView({a,b},root,controls,display) {
@@ -2398,6 +2524,7 @@
 
   function primaryView(lesson,root,controls,display) {
     const {model,id}=lesson;
+    if(id==='k-sort') return sortingView(model,root);
     if(id==='k-join') return burrowView(model,root,controls,display);
     if(id==='2-graphs') return leafPlotView(model,root,controls);
     if(id==='3-data') return scaledMapView(model,root,controls,display);
