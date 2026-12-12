@@ -207,7 +207,7 @@
       "Make one paper bird for every bird you spot. Put each in the row for its kind. Compare the rows.",
       "For leaf lengths, draw a number line and put an X above the length of each leaf. Stack Xs when lengths match.",
       "Read the graph key. When one symbol means one observation, count the symbols or the stack to find the frequency.",
-      model("line", 4, 6, "Mark each measured length on a line and stack matching observations."),
+      model("leaf-plot", 4, 6, "Pick a length, then record a leaf."),
       question("A picture graph uses one feather for one bird. The owl row has six feathers. How many owls?", "12|3|1|6", 3, "Count the six symbols once each because the key says one bird per symbol."),
       question("A line plot shows three Xs above 5 cm. What does that mean?", "Three leaves are 5 cm long|Five leaves are 3 cm long|Every leaf is 5 cm|The total is 3 cm", 0, "Each mark is one measurement, so three leaves have the length five centimeters.")),
     lesson("2-shapes", 5, "The Mosaic Maker", "2.G.A",

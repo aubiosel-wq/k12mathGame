@@ -50,6 +50,36 @@
       .mlm-burrow-step .mlm-control>span{font-size:.95rem;align-items:center}
       .mlm-burrow-step output{font-size:1.1rem;font-weight:750}
       .mlm-burrow-step .mlm-control input[type=range]{height:36px;outline-offset:-2px;scroll-margin-block:1rem}
+      .mlm-leaves .mlm-stage{background:#f5f7e9;padding:.7rem .55rem}
+      .mlm-leaf-key{display:flex;align-items:center;justify-content:center;gap:.55rem;font-weight:650}
+      .mlm-leaf-stacks,.mlm-leaf-ticks{display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
+      .mlm-leaf-stacks{margin-top:.55rem;border-bottom:2px solid #254638;background:#fffdf6;border-radius:7px 7px 0 0}
+      .mlm-leaf-stack{display:flex;flex-direction:column-reverse;align-items:center;position:relative;
+        height:10rem;padding-bottom:.55rem}
+      .mlm-leaf-stack::after{content:"";position:absolute;bottom:-6px;background:#254638;width:2px;height:12px}
+      .mlm-leaf-stack.selected{background:#ffedc6;border-radius:6px 6px 0 0}
+      .mlm-leaf-stack b{display:grid;place-content:center;flex:0 1 1.45rem;min-height:0;
+        font:750 1.1rem/1 system-ui,sans-serif;color:#234f3b}
+      .mlm-leaf-stack:has(b:nth-child(8)) b{font-size:.95rem}
+      .mlm-leaf-ticks{margin-top:6px}
+      .mlm-leaf-ticks label{position:relative;display:grid;place-items:center;min-height:44px;font-weight:700;cursor:pointer}
+      .mlm-leaf-ticks input{appearance:none;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer;border-radius:7px}
+      .mlm-leaf-ticks span{position:relative;pointer-events:none;line-height:1.8rem;width:90%;max-width:2rem;text-align:center;
+        border:1px solid #bcc7a9;background:#fffdf6;border-radius:6px}
+      .mlm-leaf-ticks input:checked+span{background:#315840;color:white;border-color:#315840;box-shadow:0 3px #193e30}
+      .mlm-leaf-ticks input:focus-visible{outline-offset:-1px}
+      .mlm-leaf-axis{text-align:center;font-size:.9rem;font-weight:650;margin:.15rem 0 .4rem}
+      .mlm-leaves .mlm-result{font-size:1.12rem;line-height:1.3;letter-spacing:-.015em}
+      .mlm-leaves .mlm-note{font-size:.93rem;line-height:1.4;color:#31503b}
+      .mlm-leaves .mlm-controls{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+      .mlm-leaves .mlm-controls button{flex:1;min-height:44px;font-size:.95rem;padding:.4rem .6rem}
+      .mlm-leaves .mlm-controls .mlm-action{flex:1.6;background:#315840;color:#fffdf1;font-weight:650}
+      .mlm-leaves details{margin-top:.6rem}
+      .mlm-leaves summary{cursor:pointer;min-height:44px;padding:.6rem 0;font-weight:650}
+      .mlm-leaves summary:focus-visible{outline:3px solid #ba862c}
+      .mlm-leaves table{width:100%;text-align:center;border-collapse:collapse;font-variant-numeric:tabular-nums}
+      .mlm-leaves th,.mlm-leaves td{padding:.25rem;border-bottom:1px solid #cdd5bb}
+      .mlm-leaves thead,.mlm-leaves tfoot{background:#eef2e2;font-weight:700}
       .mlm-switch{display:flex;gap:.4rem;align-items:stretch;flex-wrap:wrap}
       .mlm-switch button,.mlm-action{font:inherit;font-size:.88rem;line-height:1.35;border:1px solid #a5b198;background:#faf9ed;color:#304b37;border-radius:7px;min-height:40px;padding:.4rem .8rem;cursor:pointer}
       .mlm-switch button[aria-pressed=true],.mlm-action{background:#315840;color:#fff8dc;border-color:#315840}
@@ -330,6 +360,84 @@
     const line=path('M20 103H340',colors.green,2)+ticks;
     const bridges=path(`M${at(a)} 99 Q ${(at(a)+at(b))/2} 25 ${at(b)} 99`,colors.gold,2.5);
     return line+bridges+circle(at(a),103,5.5,colors.gold,colors.ink)+circle(at(b),103,5.5,colors.green,colors.ink)+label(180,38,`Distance  ${compact(Math.abs(a-b))}`,14);
+  }
+
+  function leafPlotView({a,b},root,controls) {
+    const lengths=Array.from({length:10},(_,i)=>i+1);
+    const names=['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'];
+    const capacity=names.length-1;
+    const initial=[a,b];
+    let sample=initial.slice(), selected=a;
+    root.classList.add('mlm-leaves');
+    const art=root.querySelector('.mlm-art');
+    art.innerHTML=`<div class="mlm-leaf-key">
+        <svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true">
+          ${path('M6 22Q6 3 36 3Q29 29 6 22Z','#456a41',1.7,'#adca79')}
+          ${path('M2 26L29 8M14 18L15 11M19 15L26 16','#456a41',1.8)}
+        </svg>Each X stands for one leaf.</div>
+      <div class="mlm-leaf-stacks" role="img" aria-label="Leaf length line plot" aria-describedby="mlm-leaf-description"></div>
+      <span id="mlm-leaf-description" hidden></span>
+      <div class="mlm-leaf-ticks" role="radiogroup" aria-labelledby="mlm-leaf-axis">
+        ${lengths.map(n=>`<label><input type="radio" name="leaf-length" value="${n}" aria-label="${n} cm"${n===selected?' checked':''}>
+          <span>${n}</span></label>`).join('')}
+      </div>
+      <div class="mlm-leaf-axis" id="mlm-leaf-axis">Leaf length (cm)</div>`;
+    controls.classList.add('mlm-switch');
+    controls.innerHTML=`<button type="button" class="mlm-action" data-record>Record leaf</button>
+      <button type="button" data-undo>Undo</button><button type="button" data-reset>Reset</button>`;
+    const table=document.createElement('details');
+    table.innerHTML=`<summary>Counts by length</summary>
+      <table aria-label="Leaf counts by length">
+        <thead><tr><th scope="col">Length (cm)</th><th scope="col">Leaves</th></tr></thead>
+        <tbody></tbody><tfoot><tr><th scope="row">Total</th><td></td></tr></tfoot>
+      </table>`;
+    root.append(table);
+    const stacks=art.querySelector('.mlm-leaf-stacks');
+    const ticks=art.querySelector('.mlm-leaf-ticks');
+    const description=art.querySelector('#mlm-leaf-description');
+    const result=root.querySelector('.mlm-result'), note=root.querySelector('.mlm-note');
+    root.querySelector('[aria-live]').setAttribute('role','status');
+    function reading(length,count) {
+      if (count===1) return `One leaf is ${length} cm long.`;
+      return `${names[count]} leaves are ${count?'each ':''}${length} cm long.`;
+    }
+    function draw(message='') {
+      // Keep insertion order for Undo. All views share a tally of the remaining leaves.
+      const counts=lengths.map(()=>0);
+      for (const length of sample) counts[length-1]++;
+      const total=plural(sample.length,'leaf','leaves')+' in all.';
+      stacks.innerHTML=lengths.map((length,i)=>
+        `<div aria-hidden="true" class="mlm-leaf-stack${length===selected?' selected':''}" data-length="${length}">${'<b>X</b>'.repeat(counts[i])}</div>`
+      ).join('');
+      description.textContent=['Each X stands for one leaf.',total,
+        ...lengths.map((length,i)=>counts[i]?reading(length,counts[i]):'')].filter(Boolean).join(' ');
+      table.querySelector('tbody').innerHTML=lengths.map((length,i)=>
+        `<tr><th scope="row">${length}</th><td>${counts[i]}</td></tr>`).join('');
+      table.querySelector('tfoot td').textContent=sample.length;
+      result.textContent=reading(selected,counts[selected-1]);
+      note.textContent=message?message+' '+total:total;
+    }
+    function select(length,message) {
+      selected=length;
+      ticks.querySelector(`[value="${selected}"]`).checked=true;
+      draw(message);
+    }
+    ticks.addEventListener('change',event=>select(Number(event.target.value)));
+    controls.querySelector('[data-record]').addEventListener('click',()=>{
+      if (sample.length===capacity) return draw(`Only ${capacity} fit. Undo one first.`);
+      sample.push(selected);
+      draw(`Recorded ${selected} cm.`);
+    });
+    controls.querySelector('[data-undo]').addEventListener('click',()=>{
+      if (!sample.length) return draw('Nothing to undo.');
+      const removed=sample.pop();
+      select(removed,`Removed ${removed} cm.`);
+    });
+    controls.querySelector('[data-reset]').addEventListener('click',()=>{
+      sample=initial.slice();
+      select(a,`Back to ${a} cm and ${b} cm.`);
+    });
+    draw();
   }
 
   function coordinate(x,y) {
@@ -2054,6 +2162,7 @@
   function primaryView(lesson,root,controls,display) {
     const {model,id}=lesson;
     if(id==='k-join') return burrowView(model,root,controls,display);
+    if(id==='2-graphs') return leafPlotView(model,root,controls);
     let {a,b}=model, c=model.c??2, turn=32, counted=0;
     let draw, interaction;
     const variable=(name,key,start,min,max,step=1,format=String)=>range(controls,name,start,min,max,step,v=>{

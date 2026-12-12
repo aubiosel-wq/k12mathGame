@@ -89,6 +89,16 @@ test('Bunny Burrow starts with the two story parts and keeps both challenges and
   }
 });
 
+test('Birdwatchers starts with two observations and keeps the ruler and both questions', () => {
+  const lessons = visit('#lesson/2-graphs', {}).window.PRIMARY_LESSONS;
+  const chart = lessons.find(lesson => lesson.id === '2-graphs');
+  const ruler = lessons.find(lesson => lesson.id === '2-rulers');
+  assert.deepEqual([chart.model.type, chart.model.a, chart.model.b], ['leaf-plot', 4, 6]);
+  assert.deepEqual([...chart.prereqs], ['1-data', '2-rulers']);
+  assert.deepEqual(Array.from(chart.challenges, q => q.options[q.answer]), ['6', 'Three leaves are 5 cm long']);
+  assert.deepEqual([ruler.model.type, ruler.model.a, ruler.model.b], ['line', 2, 9]);
+});
+
 test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
   const lesson = visit('#lesson/k-count', {});
   const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');
