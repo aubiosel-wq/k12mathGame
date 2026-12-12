@@ -24,6 +24,14 @@ const frequencyRows = table => table.locator('tbody tr').evaluateAll(nodes => no
 }));
 const signedBins = ['−3', '−7/3', '−5/3', '−1', '−1/3', '+1/3', '+1', '+5/3', '+7/3', '+3'];
 const exactFrequencies = [1, 1, 2, 3, 3, 3, 3, 2, 1, 1];
+const thirdCase = [
+  { question: 0, direction: 'Upper', cutoff: /D ≥ \+1/, count: 7, p: 35,
+    qualifying: ['+1', '+5/3', '+7/3', '+3'], sum: '3 + 2 + 1 + 1 = 7' },
+  { question: 1, direction: 'Lower', cutoff: /D ≤ \+1/, count: 16, p: 80,
+    qualifying: ['−3', '−7/3', '−5/3', '−1', '−1/3', '+1/3', '+1'], sum: '1 + 1 + 2 + 3 + 3 + 3 + 3 = 16' },
+  { question: 2, direction: 'Two-sided', cutoff: /\|D\| ≥ 1/, count: 14, p: 70,
+    qualifying: ['−3', '−7/3', '−5/3', '−1', '+1', '+5/3', '+7/3', '+3'], sum: '1 + 1 + 2 + 3 + 3 + 2 + 1 + 1 = 14' },
+];
 const seededFrequencies = {
   7: {
     10: [1, 1, 1, 1, 4, 1, 0, 0, 0, 1],
@@ -77,6 +85,17 @@ async function selectRadio(page, group, index, touch) {
     await expect(target).toBeFocused();
   }
   await expect(target).toBeChecked();
+}
+
+async function expectCovered(page) {
+  const lab = explorer(page);
+  const outcome = /Observed (assignment|difference|result)|Exact (Upper|Lower|Two-sided) tail|Meets α|Above α|Group [AB]\s+Mean|d = \+1|1\s+5\s+6|2\s+3\s+4/;
+  expect(await lab.ariaSnapshot()).not.toMatch(outcome);
+  expect(await lab.innerText()).not.toMatch(outcome);
+  await expect(lab.locator('#mlm-trial-plan .mlm-trial-scores')).toHaveCount(0);
+  await expect(simulation(page)).toHaveCount(0);
+  await expect(signedPlot(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 }
 
 async function answerFirst(page, touch, fromExplore) {
@@ -555,7 +574,7 @@ for (const input of ['keyboard', 'touch']) {
     expect(await save(page)).toEqual(original);
   });
 
-  test('the Expedition Trial locks plans for both cases before showing scores by ' + input + ' at 390 px', async ({ page }) => {
+  test('the Expedition Trial locks plans for both extreme cases before showing scores by ' + input + ' at 390 px', async ({ page }) => {
     const touch = input === 'touch';
     await page.goto('/#lesson/' + id);
     const lab = explorer(page);
@@ -587,15 +606,6 @@ for (const input of ['keyboard', 'touch']) {
 
     const select = (group, index) => selectRadio(page, group, index, touch);
 
-    async function expectCovered() {
-      const tree = await lab.ariaSnapshot();
-      expect(tree).not.toMatch(/Observed (assignment|difference|result)|Exact (Upper|Lower|Two-sided) tail|Meets α|Above α|Group [AB]\s+Mean/);
-      await expect(plan.locator('.mlm-trial-scores')).toHaveCount(0);
-      await expect(simulation(page)).toHaveCount(0);
-      await expect(signedPlot(page)).toHaveCount(0);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    }
-
     await choose('Explore');
     const original = await save(page);
     await choose('A = [1, 2, 3]');
@@ -613,10 +623,10 @@ for (const input of ['keyboard', 'touch']) {
 
     await choose('Plan a test');
     await expect(title).toBeFocused();
-    for (const name of ['Case 1', 'Case 2']) await expect(cases.getByRole('radio', { name })).toBeVisible();
+    for (const name of ['Case 1', 'Case 2', 'Case 3']) await expect(cases.getByRole('radio', { name })).toBeVisible();
     for (const name of questionNames) await expect(questions.getByRole('radio', { name })).toBeVisible();
     for (const name of levelNames) await expect(levels.getByRole('radio', { name })).toBeVisible();
-    await expectCovered();
+    await expectCovered(page);
     await expect(reveal).toHaveCount(0);
     await activate(page, lock, touch);
     await expect(plan.getByRole('status')).toHaveText('Choose a research question and a significance level before locking the plan.');
@@ -641,7 +651,7 @@ for (const input of ['keyboard', 'touch']) {
       await expect(summary.getByText(direction, { exact: true })).toBeVisible();
       await expect(summary.getByText(levelNames[level], { exact: true })).toBeVisible();
       await expect(plan.getByRole('radio')).toHaveCount(0);
-      await expectCovered();
+      await expectCovered(page);
       await expect(reveal).toBeFocused();
 
       await activate(page, reveal, touch);
@@ -663,7 +673,7 @@ for (const input of ['keyboard', 'touch']) {
       await expect(title).toBeFocused();
       await expect(plan.getByRole('radio', { checked: true })).toHaveCount(1);
       await expect(cases.getByRole('radio', { name: 'Case 1' })).toBeChecked();
-      await expectCovered();
+      await expectCovered(page);
     }
 
     await activate(page, button(plan, 'Return to simulation'), touch);
@@ -784,6 +794,44 @@ for (const input of ['keyboard', 'touch']) {
     await expect(xp(page)).toHaveText('0 XP');
   });
 
+  test('Case 3 conceals scores until worked reveal or direct decision practice by ' + input + ' at 390 px', async ({ page }) => {
+    const touch = input === 'touch';
+    await page.goto('/#lesson/' + id);
+    const plan = explorer(page).getByRole('region', { name: 'Plan a test' });
+    const choose = (name, scope = plan) => activate(page, button(scope, name), touch);
+    const select = (name, index) => selectRadio(page, plan.getByRole('group', { name }), index, touch);
+    await choose('Explore', page);
+    await choose('Plan a test', page);
+    for (const route of ['Reveal result', 'Practice the decision']) {
+      for (const item of thirdCase) {
+        await expect(plan.getByRole('radio', { name: 'Case 1' })).toBeChecked();
+        await select('Practice case', 2);
+        await expect(plan.getByRole('radio', { name: 'Case 3' })).toBeChecked();
+        await select('Research question', item.question);
+        await select('Significance level (α)', 1);
+        await expectCovered(page);
+        await choose('Lock plan');
+        await expect(plan.locator('.mlm-trial-plan-summary dd')).toHaveText(['Case 3', item.direction, '5%']);
+        await expectCovered(page);
+        await choose(route);
+        await expect(plan.getByRole('heading', { name: 'Observed result' })).toBeFocused();
+        await expect(plan.locator('.mlm-trial-scores')).toHaveText(['1 5 6', '2 3 4']);
+        await expect(plan).toContainText('Observed difference d = +1');
+        await expect(plan).toContainText(`Exact ${item.direction} tail ${item.count}/20 (${item.p}%)`);
+        if (route === 'Practice the decision') {
+          await expect(plan.locator('#mlm-trial-plan-outcome')).toHaveCount(0);
+          await select('How does p compare with α?', 2);
+          await choose('Check decision');
+          await expect(plan.getByRole('heading', { name: 'Correct decision' })).toBeFocused();
+        }
+        await expect(plan).toContainText(item.cutoff);
+        await expect(plan).toContainText(item.p + '% > 5%');
+        await expect(plan).toContainText('falls short of the chosen threshold against no effect');
+        await choose('Start a new plan');
+      }
+    }
+  });
+
   test('the Expedition Trial counts a signed tail and checks the decision by ' + input + ' at 390 px', async ({ page }) => {
     const touch = input === 'touch';
     await page.goto('/#lesson/' + id);
@@ -810,6 +858,7 @@ for (const input of ['keyboard', 'touch']) {
         qualifying: signedBins, count: 20, p: 100, choice: 2, decision: 'Above α' },
       { example: 0, question: 0, level: 1, alpha: 5, direction: 'Upper', difference: '+3', cutoff: /D ≥ \+3/,
         qualifying: ['+3'], count: 1, p: 5, choice: 1, decision: equality },
+      ...thirdCase.map(item => ({ ...item, example: 2, level: 1, alpha: 5, difference: '+1', choice: 2, decision: 'Above α' })),
     ];
 
     async function submitCount(value) {
@@ -846,11 +895,15 @@ for (const input of ['keyboard', 'touch']) {
       await select('Practice case', item.example);
       await select('Research question', item.question);
       await select('Significance level (α)', item.level);
+      await expectCovered(page);
       await choose('Lock plan');
       await expect(button(plan, 'Reveal result')).toBeFocused();
       await expect(button(plan, 'Practice the decision')).toBeVisible();
+      await expect(plan.locator('.mlm-trial-plan-summary dd')).toHaveText(['Case ' + (item.example + 1), item.direction, item.alpha + '%']);
+      await expectCovered(page);
       await choose('Count the tail');
       await expect(plan.getByRole('heading', { name: 'Observed result' })).toBeFocused();
+      if (item.example === 2) await expect(plan.locator('.mlm-trial-scores')).toHaveText(['1 5 6', '2 3 4']);
       await expect(plan).toContainText('Observed difference d = ' + item.difference);
       await expect(plan.locator('.mlm-trial-plan-summary')).toContainText(item.alpha + '%');
       await expect(table).toHaveAccessibleDescription(item.cutoff);
@@ -878,6 +931,11 @@ for (const input of ['keyboard', 'touch']) {
         await expect(feedback).toContainText('Check both signs of D');
         await expect(feedback).toBeFocused();
         await expectCountHidden();
+      } else if (item.example === 2 && item.direction === 'Upper') {
+        await submitCount('4');
+        await expect(feedback).toBeFocused();
+        await expect(field).toHaveAccessibleDescription(/several assignments.*equal to the cutoff.*add the frequencies/);
+        await expectCountHidden();
       }
 
       await submitCount(String(item.count));
@@ -887,8 +945,14 @@ for (const input of ['keyboard', 'touch']) {
       await expect(confirmed).toHaveAccessibleDescription(new RegExp(exact.replace('(', '\\(').replace(')', '\\)')));
       expect(await seedRows(table)).toEqual(signedRows.map(row => [...row, item.qualifying.includes(row[0]) ? 'Yes' : 'No']));
       await expect(counter).toContainText(item.count === 20 ? 'All ten differences qualify.'
-        : 'Qualifying D values are ' + item.qualifying.join(' and ') + '.');
+        : 'Qualifying D values are ' + item.qualifying.join(item.qualifying.length > 2 ? ', ' : ' and ') + '.');
       await expect(counter).toContainText('The rule includes equality at the boundary');
+      if (item.example === 2) {
+        await expect(counter).toContainText(item.sum);
+        await expect(confirmed).toHaveAccessibleDescription(item.direction === 'Two-sided'
+          ? /−1 and \+1.*3 \+ 3 = 6 assignments/ : /Both include the 3 assignments tied at \+1.*7 \+ 16 = 20 \+ 3/);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      }
       await expect(plan.getByRole('heading', { name: 'Correct decision' })).toHaveCount(0);
       await choose('Continue to decision', counter);
       const observed = plan.getByRole('heading', { name: 'Observed result' });
@@ -903,6 +967,8 @@ for (const input of ['keyboard', 'touch']) {
       await expect(decision).toBeFocused();
       await expect(decision).toHaveAccessibleDescription(new RegExp(item.decision));
       await expect(plan).toContainText('Using p ≤ α');
+      await expect(plan).toContainText('Under the no-effect model, all 20 assignments are equally likely.');
+      if (item.example === 2) await expect(plan).toContainText('falls short of the chosen threshold against no effect');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
       await choose('Start a new plan');

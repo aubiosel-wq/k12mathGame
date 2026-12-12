@@ -240,6 +240,25 @@ test('the second plan case uses the negative observation for each prespecified q
   }
 });
 
+test('the third plan case counts every assignment tied at +1 or at either two-sided boundary', () => {
+  const assignments = snapshot(model.assignments);
+  const totals = {};
+  for (const [direction, includes] of rules) {
+    const plan = snapshot(model.planEvidence(direction, 5, 1));
+    assert.deepEqual(plan.observed, { a: [1, 5, 6], b: [2, 3, 4], sumA: 12, sumB: 9, differenceNumerator: 3 });
+    const hits = assignments.filter(({ sumA, sumB }) => includes((sumA - sumB) / 3, 1));
+    assert.equal(plan.extreme, hits.length);
+    assert.equal(plan.total, 20);
+    assert.equal(plan.outcome, 'above');
+    const ties = plan.frequencies.filter(row => row.tied);
+    assert.deepEqual(ties.map(row => [row.numerator, row.frequency, row.inTail]),
+      direction === 'two-sided' ? [[-3, 3, true], [3, 3, true]] : [[3, 3, true]]);
+    totals[direction] = plan.extreme;
+  }
+  assert.deepEqual(totals, { upper: 7, lower: 16, 'two-sided': 14 });
+  assert.equal(totals.upper + totals.lower, assignments.length + 3);
+});
+
 test('the counting step sums the frequencies of all and only the qualifying signed rows', () => {
   const counts = [[-9, 1], [-7, 1], [-5, 2], [-3, 3], [-1, 3], [1, 3], [3, 3], [5, 2], [7, 1], [9, 1]];
   for (const [example, direction, level, expected, outcome] of [
@@ -247,6 +266,9 @@ test('the counting step sums the frequencies of all and only the qualifying sign
     [2, 'two-sided', 10, [-9, 9], 'equal'],
     [2, 'upper', 5, counts.map(([numerator]) => numerator), 'above'],
     [0, 'upper', 5, [9], 'equal'],
+    [1, 'upper', 5, [3, 5, 7, 9], 'above'],
+    [1, 'lower', 5, [-9, -7, -5, -3, -1, 1, 3], 'above'],
+    [1, 'two-sided', 5, [-9, -7, -5, -3, 3, 5, 7, 9], 'above'],
   ]) {
     const evidence = snapshot(model.planEvidence(direction, level, example));
     assert.deepEqual(evidence.frequencies.map(row => [row.numerator, row.frequency]), counts);

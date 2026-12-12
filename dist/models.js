@@ -110,6 +110,7 @@
       .mlm-trial-plan-check .mlm-action{margin-top:.55rem}
       .mlm-trial-plan-check [role=status]:empty,.mlm-trial-plan-count [role=status]:empty{margin:0}
       .mlm-trial-plan-count table{margin:.75rem 0}
+      #mlm-trial-plan-count-explanation strong{display:inline-block;max-width:100%}
       .mlm-trial-plan-count label{display:grid;gap:.3rem;margin:.55rem 0;font-weight:650}
       .mlm-trial-plan-count input{width:min(100%,10rem);min-height:44px;padding:.45rem .6rem;font:inherit;color:inherit;
         border:1px solid #81967e;border-radius:6px;background:#fffdf5}
@@ -1241,7 +1242,8 @@
 
   const trialSignificanceLevels=[1,5,10];
   const trialSignificanceLabels={equal:'Meets α at equality',below:'Meets α',above:'Above α'};
-  const trialPlanCases={0:'Case 1',2:'Case 2'};
+  // Keep the plan's case order independent of the simulation's example order.
+  const trialPlanCases=new Map([[0,'Case 1'],[2,'Case 2'],[1,'Case 3']]);
   const trialPlanQuestions={
     upper:'Does Group A score higher than Group B?',
     lower:'Does Group A score lower than Group B?',
@@ -1469,6 +1471,29 @@
     </table>`;
   }
 
+  function trialPlanCountExplanation({frequencies,boundaries,extreme,total},direction,qualifying) {
+    const values=qualifying.map(row=>trialThirds(row.numerator,true));
+    const cutoff=boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ');
+    const summary=qualifying.length===frequencies.length?'All ten differences qualify.'
+      :`Qualifying D values are ${values.join(values.length>2?', ':' and ')}.`;
+    const terms=rows=>rows.map(row=>row.frequency).join(' + ');
+    const sum=qualifying.length>1?`<p>Add their frequencies in table order.<br><strong>${terms(qualifying)} = ${extreme}</strong></p>`:'';
+    const tied=qualifying.filter(row=>row.tied);
+    const {atThreshold}=trialTailCounts(tied);
+    let overlap='';
+    if (direction==='two-sided') {
+      overlap=`The two boundary rows contribute <strong>${terms(tied)} = ${atThreshold}</strong> assignments.`;
+    } else {
+      // Every assignment belongs to at least one side. The ties belong to both.
+      const other=total-extreme+atThreshold;
+      const [upper,lower]=direction==='upper'?[extreme,other]:[other,extreme];
+      overlap=`Upper and Lower together cover all ${total} assignments. Both include the ${plural(atThreshold,'assignment')}
+        tied at ${cutoff}, so <strong>${upper} + ${lower} = ${total} + ${atThreshold}</strong>.`;
+    }
+    return `<div id="mlm-trial-plan-count-explanation"><p>${summary}</p>${sum}
+      <p>The rule includes equality at the boundary ${cutoff}. ${overlap}</p></div>`;
+  }
+
   function trialPlanCountView(container,continueToDecision) {
     const section=document.createElement('section');
     section.className='mlm-trial-plan-count';
@@ -1510,20 +1535,18 @@
         feedbackFor(`Enter a whole number from 0 to ${evidence.total}.`);
         return;
       }
+      const qualifying=evidence.frequencies.filter(row=>row.inTail);
       if (count!==evidence.extreme) {
-        feedbackFor(direction==='two-sided'
+        const hint=count===qualifying.length?'That counts the rows. One row can represent several assignments. ':'';
+        feedbackFor(hint+(direction==='two-sided'
           ?'Check both signs of D. Include differences exactly at the cutoff when you add the frequencies.'
-          :'Include differences equal to the cutoff when you add the frequencies for the locked rule.');
+          :'Include differences equal to the cutoff when you add the frequencies for the locked rule.'));
         return;
       }
-      const qualifying=evidence.frequencies.filter(row=>row.inTail).map(row=>trialThirds(row.numerator,true));
-      const boundaries=evidence.boundaries.map(numerator=>trialThirds(numerator,true)).join(' and ');
-      const explanation=qualifying.length===evidence.frequencies.length?'All ten differences qualify.'
-        :`Qualifying D values are ${qualifying.join(' and ')}.`;
       table.innerHTML=trialPlanFrequencyTable(evidence,true);
       result.innerHTML=`<h4 tabindex="-1" aria-describedby="mlm-trial-plan-tail mlm-trial-plan-count-explanation">Tail count confirmed</h4>
         ${trialPlanTail(evidence,direction)}
-        <p id="mlm-trial-plan-count-explanation">${explanation} The rule includes equality at the boundary ${boundaries}.</p>`;
+        ${trialPlanCountExplanation(evidence,direction,qualifying)}`;
       form.hidden=true;
       next.hidden=false;
       result.querySelector('h4').focus();
@@ -1575,8 +1598,8 @@
       <form>
         <fieldset class="mlm-options">
           <legend>Practice case</legend>
-          <div class="mlm-trial-plan-options">${Object.entries(trialPlanCases).map(([example,name])=>
-            `<label><input type="radio" name="example" value="${example}"${example==='0'?' checked':''}>${name}</label>`).join('')}</div>
+          <div class="mlm-trial-plan-options">${[...trialPlanCases].map(([example,name])=>
+            `<label><input type="radio" name="example" value="${example}"${example===0?' checked':''}>${name}</label>`).join('')}</div>
         </fieldset>
         <fieldset class="mlm-options">
           <legend>Research question</legend>
@@ -1670,7 +1693,7 @@
       reading=trialPlanEvidence(direction,level,example);
       summary.innerHTML=`<p>${trialPlanQuestions[direction]}</p>
         <dl class="mlm-trial-plan-selection">
-          <div><dt>Practice case</dt><dd>${trialPlanCases[example]}</dd></div>
+          <div><dt>Practice case</dt><dd>${trialPlanCases.get(example)}</dd></div>
           <div><dt>Tail direction</dt><dd>${trialTailRules[direction].label}</dd></div>
           <div><dt>Significance level (α)</dt><dd>${level}%</dd></div>
         </dl>`;
