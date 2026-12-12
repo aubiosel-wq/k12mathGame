@@ -47,7 +47,7 @@
       "Two bunnies sit by the burrow. Three hop over. Hold up two fingers, then three more, and count the whole group.",
       "Draw ten empty circles for ten nests. Fill seven. The three empty spots show how many more birds will fit.",
       "Adding puts groups together. Taking some away leaves a smaller group. Seven and three are partners that make ten.",
-      model("groups", 2, 3, "Build small groups, then count the whole collection."),
+      model("join", 2, 3, "Count the bunnies. Can you make 10?"),
       question("Five ducks float on a pond. Two leave. How many stay?", "7|2|4|3", 3, "Start with five and fold two fingers down. Three are left."),
       question("Six shells fill part of a ten-shell box. How many more will fill it?", "4|5|6|3", 0, "Count on from six. Seven, eight, nine, ten takes four more shells.")),
     lesson("k-teens", 1, "Ten and Some More", "K.NBT.A",

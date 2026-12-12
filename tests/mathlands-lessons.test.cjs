@@ -73,6 +73,22 @@ test('legacy lesson and expedition XP are displayed without inventing fraction e
   assert.equal(tree.storage.getItem('mathlands-player-v1'), JSON.stringify(player));
 });
 
+test('Bunny Burrow starts with the two story parts and keeps both challenges and its prerequisite', () => {
+  const lesson = visit('#lesson/k-join', {});
+  const all = lesson.window.PRIMARY_LESSONS;
+  const burrow = all.find(item => item.id === 'k-join');
+  assert.match(lesson.element('#main').innerHTML, /Two bunnies sit by the burrow. Three hop over/);
+  assert.deepEqual([burrow.model.type, burrow.model.a, burrow.model.b], ['join', 2, 3]);
+  assert.deepEqual([...burrow.prereqs], ['k-count']);
+  assert.deepEqual(Array.from(burrow.challenges, q => Number(q.options[q.answer])), [5 - 2, 10 - 6]);
+  assert.deepEqual(Array.from(all.filter(item => item.model?.type === 'join'), item => item.id), ['k-join']);
+  for (const [id, total] of [['k-trail', 20], ['2-arrays', 12], ['3-groups', 24]]) {
+    const { model } = all.find(item => item.id === id);
+    assert.equal(model.type, 'groups');
+    assert.equal(model.a * model.b, total);
+  }
+});
+
 test('ordinary lesson keyboard activation focuses retry feedback or the next challenge', () => {
   const lesson = visit('#lesson/k-count', {});
   const quest = lesson.window.PRIMARY_LESSONS.find(item => item.id === 'k-count');

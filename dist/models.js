@@ -35,6 +35,21 @@
       .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
       .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
       .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-burrow{display:flex;flex-wrap:wrap;align-items:center;column-gap:1.5rem}
+      .mlm-burrow .mlm-caption{flex-basis:100%}
+      .mlm-burrow .mlm-stage{flex:1.3 1 340px;min-width:0;background:#eef4df;padding:.4rem .4rem .75rem}
+      .mlm-burrow .mlm-svg{height:auto;max-width:390px;margin-bottom:.35rem;border-radius:8px}
+      .mlm-burrow .mlm-result{font-size:1.7rem;line-height:1.3;font-variant-numeric:lining-nums}
+      .mlm-burrow .mlm-note{white-space:pre-line;font-size:.95rem;line-height:1.4;color:#294b39}
+      .mlm-burrow .mlm-controls{flex:1 1 305px;min-width:0;grid-template-columns:1fr;gap:.65rem;margin-top:.75rem}
+      .mlm-burrow-step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.65rem;align-items:center}
+      .mlm-burrow-step button{width:44px;height:44px;border-radius:50%;border:1px solid #527055;background:#edf2df;
+        font:600 1.55rem/1 system-ui;color:#264833}
+      .mlm-burrow-step button:last-child{background:#315840;color:#fffdf1}
+      .mlm-burrow-step .mlm-control{gap:0}
+      .mlm-burrow-step .mlm-control>span{font-size:.95rem;align-items:center}
+      .mlm-burrow-step output{font-size:1.1rem;font-weight:750}
+      .mlm-burrow-step .mlm-control input[type=range]{height:36px;outline-offset:-2px;scroll-margin-block:1rem}
       .mlm-switch{display:flex;gap:.4rem;align-items:stretch;flex-wrap:wrap}
       .mlm-switch button,.mlm-action{font:inherit;font-size:.88rem;line-height:1.35;border:1px solid #a5b198;background:#faf9ed;color:#304b37;border-radius:7px;min-height:40px;padding:.4rem .8rem;cursor:pointer}
       .mlm-switch button[aria-pressed=true],.mlm-action{background:#315840;color:#fff8dc;border-color:#315840}
@@ -195,6 +210,89 @@
       const petals=array(8,k=>circle(9*Math.cos(k*Math.PI/4),9*Math.sin(k*Math.PI/4),6.2,picked?'#f2d079':'#fdfcf0','#a49768'));
       return `<g transform="translate(${x} ${y})">`+path('M 0 4 Q -2 19 0 26','#719166',2.5)+path('M 0 22 Q -14 18 -11 13 Q -3 12 0 22','#719166',1,'#9eb386')+petals+circle(0,0,5.5,'#c99342')+(picked?label(0,39,i+1,12):'')+'</g>';
     });
+  }
+
+  // The sitting and hopping silhouettes stay distinct even without colour.
+  function bunny(hopping) {
+    const fur=hopping?'#fffdf2':'#d99b63', ink='#553b32';
+    const oval=(x,y,rx,ry,angle=0,fill=fur,stroke=ink)=>
+      `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${angle} ${x} ${y})" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`;
+    const ear=(x,y,angle)=>oval(x,y,4.6,11,angle)+oval(x,y,2,7.8,angle,'#edac98','none');
+    const eye=(x,y)=>circle(x,y,2.1,ink)+circle(x-.6,y-.7,.65,'white');
+    if (hopping) return path('M18 25h9 M22 29h6 M20 44h6','#987446',1.7)
+      +circle(19,33,5.5,fur,ink)+oval(5,36,16,11,-12)+oval(12,44,10,4.4,21)+oval(-11,46,9,3.8,-22)
+      +ear(-6,15,35)+ear(1,20,61)+oval(-12,31,13,11,-10)+eye(-15,29)
+      +oval(-11,34,3,1.7,0,'#efb6a3','none')+circle(-24,33,1.9,ink)+path('M-23 34q2 4 5 1',ink,1.2);
+    return oval(0,42,14,11)+oval(0,44,8,8,0,'#fff3d6','none')
+      +ear(-8,14,-13)+ear(8,14,13)+oval(0,30,15,12.5)+eye(-6,28)+eye(6,28)
+      +oval(0,34,8,5,0,'#fff3d6','none')+path('M-2 32h4l-2 2z M0 34q-2 4-4 1 M0 34q2 4 4 1',ink,1.35,ink)
+      +oval(-9,51,6,3.6)+oval(9,51,6,3.6);
+  }
+
+  function burrowFrame(there,arriving,total) {
+    const scene=rect(0,0,360,51,'#cde6e4')+circle(295,24,15,'#ffde8c')
+      +path('M0 37Q70 18 155 35Q214 5 282 35Q320 15 360 23V53H0Z','none',0,'#a7c28b')
+      +path('M0 43Q93 34 190 42T360 33V54H0Z','none',0,'#729a64')
+      +path('M9 48Q23 8 68 8T126 48Z','#52764d',2,'#83aa63')
+      +path('M44 48V39a21 21 0 0 1 42 0v9','#e1b577',5,'#644333')
+      +path('M51 48V39a14 14 0 0 1 28 0v9','none',0,'#392e29')
+      +path('M50 45Q88 43 170 46T350 41L360 53H31Z','none',0,'#eccf92')
+      +path('M13 46l-6-11 11 6 2-14 5 15 10-6-5 10 M106 47l-7-12 10 6 4-13 2 13 11-5-7 11','#41663e',1.4,'#527e44');
+    const slots=array(10,i=>{
+      const filled=i<total, hopping=i>=there;
+      const fill=filled?(hopping?'#fff0c8':'#dcebd0'):'#fffdf5';
+      const spot=filled?`<g data-bunny="${hopping?'arriving':'there'}">
+          ${bunny(hopping)}${label(0,67,i+1,16)}</g>`
+        :'<circle cx="0" cy="39" r="15" stroke="#859375" stroke-width="2" stroke-dasharray="4 4" fill="none"/>';
+      return `<g transform="translate(${40+70*(i%5)} ${53+82*Math.floor(i/5)})">
+        ${rect(-33,0,66,78,fill,'#98ac85',8)}${spot}</g>`;
+    });
+    const bunnies=n=>plural(n,'bunny','bunnies');
+    const description=`${bunnies(there)} at the burrow, then ${bunnies(arriving)} hopping over. ${bunnies(total)} in all. ${plural(10-total,'empty spot')}.`;
+    return `<svg class="mlm-svg" role="img" aria-label="${description}" viewBox="0 0 360 218"><g aria-hidden="true">${scene}${slots}</g></svg>`;
+  }
+
+  function burrowView({a,b},root,controls,display) {
+    root.classList.add('mlm-burrow');
+    root.querySelector('[aria-live]').setAttribute('role','status');
+    const parts=[a,b];
+    function draw(feedback='') {
+      const [there,arriving]=parts, total=there+arriving;
+      const story=`${there} ${there===1?'sits':'sit'} at the burrow. ${arriving} ${arriving===1?'hops':'hop'} over. ${total} in all.`;
+      const goal=`${10-total} more to make 10.`+(total===10&&!feedback?' You filled every spot!':'');
+      display(burrowFrame(there,arriving,total),`${there} + ${arriving} = ${total}`,
+        `${feedback||story}\n${goal}`,false);
+    }
+    ['at the burrow','hopping over'].forEach((place,index)=>{
+      const row=document.createElement('div');
+      row.className='mlm-burrow-step';
+      controls.append(row);
+      function change(next) {
+        const limit=10-parts[1-index];
+        let feedback='';
+        if (next>limit) feedback=parts[index]===limit?'Only 10 bunnies fit. Take one away first.':`Only 10 bunnies fit. Try ${limit} or fewer.`;
+        else if (next<0) feedback='No bunnies here to take away.';
+        else parts[index]=next;
+        slider.set(parts[index],false);
+        draw(feedback);
+      }
+      function step(by) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=by>0?'+':'−';
+        button.setAttribute('aria-label',`One ${by>0?'more':'fewer'} bunny ${place}`);
+        button.addEventListener('click',()=>change(parts[index]+by));
+        row.append(button);
+      }
+      step(-1);
+      const slider=range(row,'Bunnies '+place,parts[index],0,10,1,change);
+      // At the native maximum the browser sends no input event for another increment.
+      slider.input.addEventListener('keydown',event=>{
+        if (parts[index]===10 && ['ArrowRight','ArrowUp','PageUp'].includes(event.key)) change(11);
+      });
+      step(1);
+    });
+    draw();
   }
 
   function grid(rows,cols) {
@@ -1955,6 +2053,7 @@
 
   function primaryView(lesson,root,controls,display) {
     const {model,id}=lesson;
+    if(id==='k-join') return burrowView(model,root,controls,display);
     let {a,b}=model, c=model.c??2, turn=32, counted=0;
     let draw, interaction;
     const variable=(name,key,start,min,max,step=1,format=String)=>range(controls,name,start,min,max,step,v=>{
