@@ -139,7 +139,7 @@
       "Ask friends to choose apples, pears, or plums. Give each friend one sticker. Place it beside that fruit.",
       "Line up the stickers in rows with the same starting point. The longest row has the most votes.",
       "Adding the category counts gives the total number of votes. Matching two rows sticker by sticker shows the difference.",
-      model("line", 3, 5, "Five votes is two more than three votes."),
+      {type: "snack-votes", votes: [5, 3, 0], limit: 6, caption: "1 sticker = 1 vote"},
       question("Five children pick apples and three pick pears. How many more pick apples?", "8|2|3|5", 1, "Match three apple votes with three pear votes. Two apple votes remain."),
       question("Two friends pick plums, three pick pears, and four pick apples. How many vote?", "7|8|6|9", 3, "Two plus three makes five. Five plus four makes nine.")),
     lesson("1-shapes", 5, "The Tile Workshop", "1.G.A",

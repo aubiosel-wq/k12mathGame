@@ -35,6 +35,40 @@
       .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
       .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
       .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-votes{display:grid;gap:9px;max-width:600px;margin:auto;text-align:center;line-height:1.3;container-type:inline-size}
+      .mlm-votes button{min-width:44px;min-height:44px;padding:5px;border-radius:10px;line-height:1.2;
+        border:1px solid #92aa90;background:#fffdf6;font-weight:700;scroll-margin-block:5rem}
+      .mlm-votes button:focus-visible{outline:3px solid #914811;outline-offset:1px;position:relative;z-index:1}
+      .mlm-vote-tools{display:flex;align-items:center;gap:7px}
+      .mlm-vote-tools b{margin-right:auto}
+      .mlm-vote-tools button{padding-inline:.65rem}
+      .mlm-vote-chart{background:#f3f5e9;border:1px solid #cbd3b9;border-radius:12px;padding:0 4px}
+      .mlm-vote-row{display:grid;align-items:center;grid-template-columns:3.7rem minmax(0,1fr) 44px 44px;gap:4px;padding:6px 0}
+      .mlm-vote-row+.mlm-vote-row{border-top:1px solid #cbd3b9}
+      .mlm-vote-row strong{font-size:1rem}
+      .mlm-vote-row strong b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+      .mlm-vote-row button{font:700 1.5rem/1 system-ui,sans-serif;border-radius:50%}
+      .mlm-vote-row button:last-child,.mlm-votes [aria-pressed=true]{color:white;background:#315840;border-color:#315840}
+      .mlm-stickers{display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr));min-height:48px;
+        border-left:2px solid #829675;border-radius:2px;background:#fffdf7}
+      .mlm-stickers>span{display:flex;flex-direction:column;align-items:center;justify-content:center;
+        border-right:1px dashed #cdd4bb;min-width:0;font:800 16px/17px system-ui,sans-serif}
+      .mlm-stickers svg{display:block;width:100%;max-width:32px}
+      .mlm-stickers [data-mark=extra],.mlm-vote-marks b:last-child{color:#81451d;background:#ffe7b4}
+      .mlm-stickers [data-mark=match],.mlm-vote-marks b:first-child{color:#244b38;background:#e2edda}
+      .mlm-vote-pairs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      .mlm-vote-pairs button{font-size:.94rem}
+      .mlm-vote-pairs [aria-pressed=true]{box-shadow:inset 0 0 0 2px #315840,inset 0 0 0 4px #fffdf6}
+      .mlm-votes [role=status]{display:grid;gap:6px;font-weight:650;overflow-wrap:anywhere}
+      .mlm-vote-marks{display:flex;justify-content:center;gap:8px}
+      .mlm-vote-marks b{padding:4px 12px;border-radius:7px}
+      .mlm-vote-total{font-size:1.15rem;font-weight:800;border-top:1px solid #d5dcc8;padding-top:6px}
+      .mlm-vote-message{min-height:1.3em;font-size:.94rem;color:#495f43}
+      @container(min-width:560px){
+        .mlm-votes [role=status]{grid-template-columns:auto 1fr;align-items:center}
+        .mlm-vote-total{border:0;padding:0}.mlm-vote-message{grid-column:1/-1}
+      }
+      @media(max-width:360px){.mlm-vote-row{gap:2px}.mlm-vote-tools button{padding-inline:.35rem}}
       .mlm-sort{max-width:642px;margin:auto;display:grid;gap:10px;text-align:center;container-type:inline-size}
       .mlm-sort button{border:1px solid #a9baa0;background:#fffdf6;min-height:44px;border-radius:10px;
         font-weight:700;line-height:1.2;padding:5px;scroll-margin-block:5rem}
@@ -355,6 +389,102 @@
     const bunnies=n=>plural(n,'bunny','bunnies');
     const description=`${bunnies(there)} at the burrow, then ${bunnies(arriving)} hopping over. ${bunnies(total)} in all. ${plural(10-total,'empty spot')}.`;
     return `<svg class="mlm-svg" role="img" aria-label="${description}" viewBox="0 0 360 218"><g aria-hidden="true">${scene}${slots}</g></svg>`;
+  }
+
+  function fruitSticker(fruit) {
+    const ink='#493b31';
+    const body=[
+      path('M16 10C7 4 1 12 4 21Q8 33 16 29Q24 33 28 21C31 12 25 4 16 10Z',ink,1.6,'#eb5844'),
+      path('M16 7C10 7 12 12 7 16C-2 27 11 31 16 30C21 31 34 27 25 16C20 12 22 7 16 7Z',ink,1.6,'#e9c747'),
+      path('M16 7C1 6 3 29 16 30C29 29 31 6 16 7Z',ink,1.6,'#9565b1')+path('M19 10Q24 17 18 27','#663e7e',1.6)
+    ][fruit];
+    const stem=path('M16 10Q17 5 14 2',ink,2)+path('M17 7Q17 1 26 2Q24 8 17 7Z','#324d31',1.2,'#7ba553');
+    return `<svg viewBox="0 0 32 32" aria-hidden="true">${stem}${body}${path('M10 19Q10 16 12 14','#fffbe2',2.5)}</svg>`;
+  }
+
+  function snackVoteView({votes,limit,caption},root) {
+    const fruits=['Apples','Pears','Plums'];
+    const names=fruits.map(f=>f.toLowerCase());
+    const pairs=[[0,1],[0,2],[1,2]];
+    const stickers=fruits.map((_,i)=>fruitSticker(i));
+    let counts=votes.slice(), pair=0;
+    root.classList.add('mlm-votes');
+    root.innerHTML=`<div class="mlm-vote-tools"><b>${escape(caption)}</b>
+        <button type="button">Clear</button><button type="button">Reset</button>
+      </div>
+      <div class="mlm-vote-chart" style="--slots:${limit}" role="group" aria-label="Fruit votes">
+        ${fruits.map((fruit,i)=>{
+          const vote=names[i].slice(0,-1)+' vote';
+          return `<div class="mlm-vote-row">
+            <strong aria-hidden="true">${fruit}<b></b></strong>
+            <div class="mlm-stickers" role="img"></div>
+            <button type="button" aria-label="Remove one ${vote}">−</button>
+            <button type="button" aria-label="Add one ${vote}">+</button>
+          </div>`;
+        }).join('')}
+      </div>
+      <b>Compare two rows</b>
+      <div class="mlm-vote-pairs" role="group" aria-label="Compare two rows">
+        ${pairs.map(([a,b])=>`<button type="button">${fruits[a]} and ${names[b]}</button>`).join('')}
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <div class="mlm-vote-marks"><b></b><b></b></div>
+        <div class="mlm-vote-comparison"></div>
+        <div class="mlm-vote-total"></div>
+        <div class="mlm-vote-lead"></div>
+        <div class="mlm-vote-message"></div>
+      </div>`;
+    const [clear,reset]=root.querySelectorAll('.mlm-vote-tools button');
+    const rows=root.querySelectorAll('.mlm-vote-row');
+    const choices=root.querySelectorAll('.mlm-vote-pairs button');
+    const [matches,extras]=root.querySelectorAll('.mlm-vote-marks b');
+
+    function draw(message) {
+      const [a,b]=pairs[pair];
+      const common=Math.min(counts[a],counts[b]);
+      const difference=Math.abs(counts[a]-counts[b]);
+      const [more,fewer]=counts[a]>counts[b]?[a,b]:[b,a];
+      const total=counts.reduce((sum,n)=>sum+n,0);
+      const leaders=fruits.filter((_,i)=>counts[i]===Math.max(...counts));
+      choices.forEach((choice,i)=>choice.setAttribute('aria-pressed',pair===i));
+      rows.forEach((row,i)=>{
+        const count=counts[i], comparing=i===a||i===b;
+        const strip=row.querySelector('.mlm-stickers');
+        row.querySelector('b').textContent=count;
+        strip.setAttribute('aria-label',`${fruits[i]}, ${plural(count,'vote')}.`+
+          (comparing?` ${plural(common,'match','matches')}, ${count-common} extra.`:''));
+        strip.innerHTML=array(limit,j=>{
+          if(j>=count) return '<span></span>';
+          const mark=!comparing?'':j<common?'match':'extra';
+          return `<span aria-hidden="true" data-mark="${mark}">${stickers[i]}${!mark?'':mark==='match'?'✓':'+'}</span>`;
+        });
+      });
+      matches.innerHTML=`<span aria-hidden="true">✓ </span>${plural(common,'match','matches')}`;
+      extras.innerHTML=`<span aria-hidden="true">+ </span>${difference} extra`;
+      root.querySelector('.mlm-vote-comparison').textContent=difference
+        ?`${fruits[more]} have ${plural(difference,'more vote')} than ${names[fewer]}.`
+        :`${fruits[a]} and ${names[b]} have equal votes.`;
+      root.querySelector('.mlm-vote-total').textContent=`${counts.join(' + ')} = ${plural(total,'vote')} in all.`;
+      root.querySelector('.mlm-vote-lead').textContent=!total?'No votes yet.':leaders.length===3?'All three fruits tie!':
+        leaders.length===2?`${leaders[0]} and ${leaders[1].toLowerCase()} tie for the lead.`:`${leaders[0]} lead!`;
+      root.querySelector('.mlm-vote-message').textContent=message;
+    }
+
+    rows.forEach((row,i)=>{
+      const [minus,plus]=row.querySelectorAll('button');
+      function change(by) {
+        if(counts[i]+by<0) return draw(`No ${names[i].slice(0,-1)} votes to take away.`);
+        if(counts[i]+by>limit) return draw(`${fruits[i]} already have ${limit} votes.`);
+        counts[i]+=by;
+        draw(`${fruits[i]} now have ${plural(counts[i],'vote')}.`);
+      }
+      minus.onclick=()=>change(-1);
+      plus.onclick=()=>change(1);
+    });
+    choices.forEach((choice,i)=>choice.onclick=()=>{pair=i;draw('Match the stickers in each column.');});
+    clear.onclick=()=>{counts.fill(0);draw('All votes cleared.');};
+    reset.onclick=()=>{counts=votes.slice();pair=0;draw('The starting votes are back.');};
+    draw('Use + or − to change a row.');
   }
 
   function sewingButton({color,shape,copy}) {
@@ -2526,6 +2656,7 @@
     const {model,id}=lesson;
     if(id==='k-sort') return sortingView(model,root);
     if(id==='k-join') return burrowView(model,root,controls,display);
+    if(id==='1-data') return snackVoteView(model,root);
     if(id==='2-graphs') return leafPlotView(model,root,controls);
     if(id==='3-data') return scaledMapView(model,root,controls,display);
     if(id==='4-plots') return ribbonPlotView(model,root,controls);

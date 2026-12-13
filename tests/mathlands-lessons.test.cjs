@@ -103,6 +103,19 @@ test('The Sorting Baskets uses the same six identifiable buttons for two rules a
   assert.deepEqual(Array.from(sort.challenges, q => q.options[q.answer]), ['Red square and red circle', 'Plain']);
 });
 
+test('Vote for a Snack starts with three fruit counts and keeps the path and questions', () => {
+  const lessons = visit('#lesson/1-data', {}).window.PRIMARY_LESSONS;
+  const charts = lessons.filter(item => item.model?.type === 'snack-votes');
+  assert.deepEqual(Array.from(charts, item => item.id), ['1-data']);
+  const [snack] = charts;
+  assert.deepEqual([...snack.model.votes], [5, 3, 0]);
+  assert.equal(snack.model.limit, 6);
+  assert.equal(snack.model.caption, '1 sticker = 1 vote');
+  assert.deepEqual([...snack.prereqs], ['k-sort', 'k-compare']);
+  assert.deepEqual([...snack.connections], ['2-graphs']);
+  assert.deepEqual(Array.from(snack.challenges, q => q.options[q.answer]), ['2', '9']);
+});
+
 test('Birdwatchers starts with two observations and keeps the ruler and both questions', () => {
   const lessons = visit('#lesson/2-graphs', {}).window.PRIMARY_LESSONS;
   const chart = lessons.find(lesson => lesson.id === '2-graphs');
