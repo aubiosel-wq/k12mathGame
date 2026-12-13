@@ -35,6 +35,61 @@
       .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
       .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
       .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-crate{display:grid;gap:8px;max-width:620px;margin:auto;line-height:1.25;text-align:center;
+        scroll-margin-block:4.5rem .75rem;container-type:inline-size;font-variant-numeric:tabular-nums}
+      .mlm-crate button,.mlm-crate input{font:inherit;font-weight:700;color:inherit;min-height:44px;
+        border:1px solid #869e82;background:#fffef8;border-radius:9px;padding:4px;scroll-margin-block:5rem}
+      .mlm-crate button{min-width:44px}
+      .mlm-crate :is(button,input):focus-visible{outline:3px solid #914811;outline-offset:1px;position:relative;z-index:1}
+      .mlm-crate :is([aria-pressed=true],[aria-expanded=true]){box-shadow:inset 0 0 0 3px #28513b;background:#dfebd3}
+      .mlm-crate .mlm-crate-action{background:#28513b;color:white;border-color:#28513b;font-size:1.15rem}
+      .mlm-crate-head,.mlm-crate-chart,.mlm-crate-count,.mlm-crate-walk,.mlm-crate form:not([hidden]){
+        display:grid;gap:6px;align-items:center}
+      .mlm-crate-head{grid-template-columns:1fr 1.4fr auto;align-items:stretch}
+      .mlm-crate-head button{padding-inline:9px;font-size:.95rem}
+      .mlm-crate-head strong{font-size:1.1rem}
+      .mlm-crate form{padding:8px;border-radius:12px;background:#eef2e2;grid-template-columns:repeat(3,minmax(0,1fr))}
+      .mlm-crate form label,.mlm-crate form [role=alert]{grid-column:1/-1;font-weight:bold}
+      .mlm-crate form [role=alert]:empty{display:none}
+      .mlm-crate form input{min-width:0;text-align:center;font-size:1.2rem}
+      .mlm-crate-pad{display:grid;gap:6px;grid-template-columns:repeat(5,1fr);grid-column:1/-1}
+      .mlm-crate-chart{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+      .mlm-crate-place{border-radius:10px;padding:6px 4px;background:#e4eedc;font-size:.94rem;font-weight:700}
+      .mlm-crate-place:nth-child(2){background:#e0efee}
+      .mlm-crate-place:last-child{background:#faedcf}
+      .mlm-crate-place strong{display:block;font-size:1.6rem}
+      .mlm-crate-units{display:flex;justify-content:center;align-content:center;align-items:center;flex-wrap:wrap;
+        gap:3px;height:clamp(94px,28cqi,140px);margin:4px auto 0;background:#fffdf6;border-radius:6px}
+      .mlm-crate-flat{display:grid;grid-template-columns:repeat(10,1fr);width:80%;max-width:112px;aspect-ratio:1;
+        border:1px solid #275634;background:#9ac688}
+      .mlm-crate-flat i{box-shadow:inset 1px 0 #436c43;background:linear-gradient(#527f56 1px,transparent 1px) 0 0/100% 10%}
+      .mlm-crate-flat:not(:only-child){width:43%;max-width:62px}
+      .mlm-crate-units:has(>.mlm-crate-flat:nth-child(5)) .mlm-crate-flat{width:28%;max-width:42px}
+      .mlm-crate-place:nth-child(2) .mlm-crate-units{gap:2px;flex-wrap:nowrap}
+      .mlm-crate-rod{display:grid;width:8%;max-width:11px;height:88%;grid-template-rows:repeat(10,1fr);
+        background:#73bcb1;border:1px solid #205650;border-radius:2px}
+      .mlm-crate-rod i+i{border-top:1px solid #285d52}
+      .mlm-crate-rod i:nth-child(n+6){background:#a6d8ca}
+      .mlm-crate-place:last-child .mlm-crate-units{display:grid;grid-template-columns:repeat(3,24%);justify-items:center}
+      .mlm-crate-dot{width:90%;max-width:32px;aspect-ratio:1;border-radius:50%;background:#eda843;
+        border:1.5px solid #784c20;box-shadow:inset 2px 3px #ffdc8b}
+      .mlm-crate-sum,.mlm-crate-compare strong{font:700 1.45rem/1.2 var(--serif,Georgia,serif)}
+      .mlm-crate-key,.mlm-crate-compare{font-size:.93rem}
+      .mlm-crate-count{grid-template-columns:auto repeat(4,1fr)}
+      .mlm-crate-walk{grid-template-columns:1fr 3fr 1fr;font-size:1.05rem}
+      .mlm-crate-log{display:flex;align-items:center;gap:6px;text-align:left;font-size:.94rem;min-height:60px}
+      .mlm-crate-log button{font-size:.86rem;flex:0 0 86px;margin-left:auto}
+      .mlm-crate-compare{padding:8px;background:#eef2e2;border-radius:10px}
+      .mlm-crate-compare strong{display:block;margin-bottom:3px}
+      @container (max-width:410px){
+        .mlm-crate-head strong::before{content:'';display:block}
+      }
+      @container (max-width:315px){
+        .mlm-crate-head button,.mlm-crate-place{font-size:.8rem}
+        .mlm-crate-head button{padding-inline:3px}
+        .mlm-crate-pad{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+        .mlm-crate-walk{font-size:.88rem}
+      }
       .mlm-mill{display:grid;gap:8px;max-width:810px;margin:auto;line-height:1.25;container-type:inline-size;
         scroll-margin-block:4.5rem .75rem}
       .mlm-mill button{min-height:44px;min-width:44px;background:#fffef7;border:1px solid #92aa90;border-radius:9px;
@@ -427,6 +482,164 @@
     const bunnies=n=>plural(n,'bunny','bunnies');
     const description=`${bunnies(there)} at the burrow, then ${bunnies(arriving)} hopping over. ${bunnies(total)} in all. ${plural(10-total,'empty spot')}.`;
     return `<svg class="mlm-svg" role="img" aria-label="${description}" viewBox="0 0 360 218"><g aria-hidden="true">${scene}${slots}</g></svg>`;
+  }
+
+  function crateView(model,root) {
+    const places=['hundred','ten','one'];
+    const marks=['flat','rod','dot'].map((name,i)=>
+      `<span class="mlm-crate-${name}">${i<2?'<i></i>'.repeat(10):''}</span>`);
+    const {start,other,steps}=model;
+    let value=start, second=other, step=steps[0], trail=[start], editing=null;
+    root.classList.add('mlm-crate');
+    root.innerHTML=`
+      <div class="mlm-crate-head">
+        <button type="button" aria-expanded="false">Build <strong></strong> <span aria-hidden="true">▾</span></button>
+        <button type="button" aria-expanded="false">Compare with <strong></strong> <span aria-hidden="true">▾</span></button>
+        <button type="button">Reset</button>
+      </div>
+      <form hidden>
+        <label for="crate-number"></label>
+        <input id="crate-number" type="text" inputmode="numeric" autocomplete="off" placeholder="0–999">
+        <button type="button" data-erase>Erase</button>
+        <button type="submit" class="mlm-crate-action">Use</button>
+        <div role="alert"></div>
+        <div class="mlm-crate-pad">${array(10,i=>`<button type="button" data-digit>${(i+1)%10}</button>`)}</div>
+        ${[205,406,125].map(n=>`<button type="button" data-example>${n}</button>`).join('')}
+      </form>
+      <div class="mlm-crate-chart">${places.map(place=>`
+        <div class="mlm-crate-place" role="img">
+          ${place[0].toUpperCase()+place.slice(1)}s<strong></strong><div class="mlm-crate-units"></div>
+        </div>`).join('')}
+      </div>
+      <strong class="mlm-crate-sum"></strong>
+      <div class="mlm-crate-key">${escape(model.caption)}</div>
+      <div class="mlm-crate-count" role="group" aria-label="Count by">
+        <b>Count by</b>${steps.map(n=>`<button type="button">${n}</button>`).join('')}
+      </div>
+      <div class="mlm-crate-walk">
+        <button type="button" class="mlm-crate-action"></button>
+        <strong></strong>
+        <button type="button" class="mlm-crate-action"></button>
+      </div>
+      <div class="mlm-crate-log"><span role="status" aria-atomic="true" aria-live="polite"></span>
+        <button type="button">Clear sequence</button>
+      </div>
+      <div class="mlm-crate-compare" aria-live="polite" aria-atomic="true">
+        <strong aria-hidden="true"></strong><span></span>
+      </div>`;
+    const [build,compare,reset]=root.querySelectorAll('.mlm-crate-head button');
+    const form=root.querySelector('form'), input=form.querySelector('input'), error=form.querySelector('[role=alert]');
+    const columns=root.querySelectorAll('.mlm-crate-place');
+    const sizes=root.querySelectorAll('.mlm-crate-count button');
+    const [back,forward]=root.querySelectorAll('.mlm-crate-walk button');
+    const result=root.querySelector('.mlm-crate-compare');
+
+    function draw(message) {
+      build.querySelector('strong').textContent=value;
+      compare.querySelector('strong').textContent=second;
+      const {digits,expanded}=model.parts(value);
+      columns.forEach((column,i)=>{
+        column.setAttribute('aria-label',plural(digits[i],places[i])+(digits[i]?'':', empty place'));
+        column.querySelector('strong').textContent=digits[i];
+        column.querySelector('.mlm-crate-units').innerHTML=marks[i].repeat(digits[i]);
+      });
+      root.querySelector('.mlm-crate-sum').textContent=expanded;
+      sizes.forEach((b,i)=>b.setAttribute('aria-pressed',steps[i]===step));
+      back.textContent='−'+step;
+      back.setAttribute('aria-label','Subtract '+step);
+      forward.textContent='+'+step;
+      forward.setAttribute('aria-label','Add '+step);
+      root.querySelector('.mlm-crate-walk strong').textContent=trail.join(' → ');
+      root.querySelector('[role=status]').textContent=message;
+      const {symbol,sentence,place,reason}=model.compare(value,second);
+      const match={tens:'Hundreds match.',ones:'Hundreds and tens match.'};
+      const why={hundreds:'1 hundred is more than 99 ones.',tens:'1 ten is more than 9 ones.'};
+      result.querySelector('strong').textContent=`${value} ${symbol} ${second}`;
+      result.querySelector('span').textContent=[sentence,match[place],reason,why[place]].filter(Boolean).join(' ');
+      if(root.offsetHeight+88<window.innerHeight) root.scrollIntoView({block:'nearest'});
+    }
+
+    function showEditor(opener) {
+      editing=opener;
+      for(const button of [build,compare]) button.setAttribute('aria-expanded',button===opener);
+      form.hidden=!opener;
+      input.value=error.textContent='';
+      if(opener) form.querySelector('label').textContent=opener===build?'Number to build':'Number to compare';
+    }
+    function startTrail(message) {
+      trail=[value];
+      draw(message);
+    }
+    function choose(n) {
+      const opener=editing;
+      showEditor(null);
+      opener.focus({preventScroll:true});
+      if(opener===build) {
+        value=n;
+        startTrail(n>=100 && model.parts(n).digits[1]===0?
+          `${n} has no tens. The 0 holds their place.`:`You built ${n}.`);
+      } else {
+        second=n;
+        draw('Look from left to right. Stop at the first difference.');
+      }
+    }
+    for(const button of [build,compare]) button.onclick=e=>{
+      showEditor(editing===button?null:button);
+      if(editing && !e.detail) input.focus();
+      else if(editing) form.scrollIntoView({block:'nearest'});
+    };
+    root.addEventListener('keydown',event=>{
+      if(event.key==='Escape' && editing) {
+        event.preventDefault();
+        editing.focus();
+        showEditor(null);
+      }
+    });
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(/^\d{1,3}$/.test(input.value)) choose(Number(input.value));
+      else {
+        error.textContent='Enter a whole number from 0 to 999.';
+        input.select();
+      }
+    };
+    input.oninput=()=>{error.textContent='';};
+    form.querySelector('[data-erase]').onclick=()=>{input.value=error.textContent='';};
+    form.querySelectorAll('[data-digit]').forEach(b=>b.onclick=()=>{
+      if(input.value.length<3) input.value+=b.textContent;
+      else error.textContent='Use up to 3 digits. Erase to start again.';
+    });
+    form.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>choose(Number(b.textContent)));
+    sizes.forEach((button,i)=>button.onclick=()=>{
+      showEditor(null);
+      if(step===steps[i]) return;
+      step=steps[i];
+      startTrail(`Count by ${step} from ${value}.`);
+    });
+    function move(by) {
+      showEditor(null);
+      const next=model.move(value,by);
+      if(next.accepted) {
+        value=next.value;
+        trail=[...trail.slice(-2),value];
+      }
+      draw(next.message);
+    }
+    back.onclick=()=>move(-step);
+    forward.onclick=()=>move(step);
+    root.querySelector('.mlm-crate-log button').onclick=()=>{
+      showEditor(null);
+      startTrail(`Start again at ${value}.`);
+    };
+    const welcome='Pick Build to try a new number.';
+    reset.onclick=()=>{
+      showEditor(null);
+      value=start;
+      second=other;
+      step=steps[0];
+      startTrail(welcome);
+    };
+    draw(welcome);
   }
 
   function millView({amounts,limit,caption,compare},root) {
@@ -2801,6 +3014,7 @@
     if(id==='k-sort') return sortingView(model,root);
     if(id==='k-join') return burrowView(model,root,controls,display);
     if(id==='1-tens') return millView(model,root);
+    if(id==='2-place') return crateView(model,root);
     if(id==='1-data') return snackVoteView(model,root);
     if(id==='2-graphs') return leafPlotView(model,root,controls);
     if(id==='3-data') return scaledMapView(model,root,controls,display);

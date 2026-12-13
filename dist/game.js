@@ -771,7 +771,7 @@
       save(progress => { lessonSession(l, progress).step = step; });
       render();
       if (calculusLessons.has(l.id)) ($('[data-calculus-heading]') || $('.steps [data-step="' + step + '"]'))?.focus();
-      else if ((l.id === '1-data' || l.id === '1-tens') && e.detail === 0)
+      else if (['1-data', '1-tens', '2-place'].includes(l.id) && e.detail === 0)
         ($('[data-quiz-question]') || $('.steps [aria-pressed="true"]'))?.focus();
       return;
     }

@@ -135,6 +135,71 @@ test('all 14,641 ordered mill comparisons name the first different digit, includ
   assert.deepEqual(totals, { '<': 7260, '=': 121, '>': 7260 });
 });
 
+function crateLesson() {
+  return visit('#lesson/2-place', {}).window.PRIMARY_LESSONS.find(item => item.id === '2-place');
+}
+
+test('The Hundred Crate keeps its path and challenges and represents all 1,000 numbers', () => {
+  const { model, prereqs, connections, challenges } = crateLesson();
+  assert.equal(model.type, 'hundred-crate');
+  assert.deepEqual([model.start, model.other, ...model.steps], [243, 205, 1, 5, 10, 100]);
+  assert.deepEqual([...prereqs], ['1-tens']);
+  assert.deepEqual([...connections], ['2-regroup', '3-round']);
+  assert.deepEqual(Array.from(challenges, q => q.options[q.answer]), ['406', '325']);
+  for (let n = 0; n < 1000; n++) {
+    const digits = Array.from(String(n).padStart(3, '0'), Number);
+    const actual = model.parts(n);
+    assert.deepEqual([...actual.digits], digits);
+    assert.equal(actual.expanded, `${n} = ${digits[0] * 100} + ${digits[1] * 10} + ${digits[2]}`);
+  }
+});
+
+test('all 8,000 signed crate steps respect limits and exchange only the units that cross a boundary', () => {
+  const { model } = crateLesson();
+  let accepted = 0;
+  for (let n = 0; n < 1000; n++) for (const by of [-100, -10, -5, -1, 1, 5, 10, 100]) {
+    const expected = n + by, result = model.move(n, by);
+    if (expected < 0 || expected > 999) {
+      assert.equal(result.accepted, false);
+      assert.equal(result.value, n);
+      assert.match(result.message, expected < 0 ? /below 0/ : /above 999/);
+      continue;
+    }
+    accepted++;
+    assert.equal(result.accepted, true);
+    assert.equal(result.value, expected);
+    let message = `${n} ${by > 0 ? '+' : '−'} ${Math.abs(by)} = ${expected}.`;
+    const crosses = unit => Math.abs(by) < unit && Math.floor(n / unit) !== Math.floor(expected / unit);
+    if (by > 0 && crosses(10)) message += ' Trade 10 ones for 1 ten.';
+    if (by > 0 && crosses(100)) message += ' Trade 10 tens for 1 hundred.';
+    if (by < 0 && crosses(100)) message += ' Open 1 hundred into 10 tens.';
+    if (by < 0 && crosses(10)) message += ' Open 1 ten into 10 ones.';
+    assert.equal(result.message, message);
+  }
+  assert.equal(accepted, 7768);
+});
+
+test('all 1,000,000 crate comparisons use the first unequal digit, including leading and internal zeros', () => {
+  const { model } = crateLesson();
+  const strings = Array.from({ length: 1000 }, (_, n) => String(n).padStart(3, '0'));
+  const totals = [0, 0, 0, 0];
+  for (let a = 0; a < 1000; a++) for (let b = 0; b < 1000; b++) {
+    const left = strings[a], right = strings[b];
+    let i = 0;
+    while (i < 3 && left[i] === right[i]) i++;
+    const place = ['hundreds', 'tens', 'ones', null][i];
+    const sign = Math.sign(a - b), words = ['is less than', 'equals', 'is greater than'][sign + 1];
+    const result = model.compare(a, b);
+    assert.equal(result.symbol, ['<', '=', '>'][sign + 1]);
+    assert.equal(result.place, place);
+    assert.equal(result.sentence, `${a} ${words} ${b}.`);
+    assert.equal(result.reason, i === 3 ? 'All the digits match.' :
+      `Look at the ${place}. ${left[i]} ${words} ${right[i]}.`);
+    totals[i]++;
+  }
+  assert.deepEqual(totals, [900000, 90000, 9000, 1000]);
+});
+
 test('Vote for a Snack starts with three fruit counts and keeps the path and questions', () => {
   const lessons = visit('#lesson/1-data', {}).window.PRIMARY_LESSONS;
   const charts = lessons.filter(item => item.model?.type === 'snack-votes');

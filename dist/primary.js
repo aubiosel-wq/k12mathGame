@@ -33,6 +33,35 @@
     return {symbol: "=", place: null, sentence: `${first} equals ${second}.`, reason: "All the digits match."};
   }
 
+  const hundredCrate = {
+    type: "hundred-crate", start: 243, other: 205, steps: [1, 5, 10, 100],
+    caption: "1 hundred = 10 tens. 1 ten = 10 ones.",
+    compare: comparePiles,
+    parts(n) {
+      const digits = [Math.floor(n / 100), Math.floor(n / 10) % 10, n % 10];
+      const [h, t, o] = digits;
+      return { digits, expanded: `${n} = ${100 * h} + ${10 * t} + ${o}` };
+    },
+    move(n, by) {
+      const next = n + by;
+      if (next < 0 || next > 999) {
+        return { value: n, accepted: false, message: next < 0 ? "Stop! That would go below 0." : "Stop! That would go above 999." };
+      }
+      const [, tens, ones] = this.parts(n).digits;
+      const [, newTens, newOnes] = this.parts(next).digits;
+      let message = `${n} ${by < 0 ? "−" : "+"} ${Math.abs(by)} = ${next}.`;
+      // A digit wrapping around tells us which smaller units were exchanged.
+      if (by > 0) {
+        if (ones > newOnes) message += " Trade 10 ones for 1 ten.";
+        if (tens > newTens) message += " Trade 10 tens for 1 hundred.";
+      } else {
+        if (tens < newTens) message += " Open 1 hundred into 10 tens.";
+        if (ones < newOnes) message += " Open 1 ten into 10 ones.";
+      }
+      return { value: next, accepted: true, message };
+    }
+  };
+
   window.PRIMARY_LESSONS = [
     lesson("k-count", 1, "Counting the Meadow", "K.CC.A K.CC.B",
       "Count up to five objects and say how many there are.", "", "k-compare k-sort",
@@ -187,7 +216,7 @@
       "Pack ten envelopes of ten seeds into a crate. One crate holds a hundred seeds. Build 243 with two crates, four envelopes, and three loose seeds.",
       "Draw flats for hundreds, rods for tens, and dots for ones. For 205, leave the rods column empty.",
       "Compare hundreds first, then tens, then ones. Counting by fives, tens, or hundreds changes the total by equal amounts.",
-      model("groups", 5, 10, "Five tens count out fifty items."),
+      hundredCrate,
       question("Which number has 4 hundreds, 0 tens, and 6 ones?", "460|46|406|4006", 2, "The empty tens place needs a zero, giving 406."),
       question("Count by hundreds from 125. What comes after 225?", "235|325|226|425", 1, "Adding a hundred changes two hundreds into three, giving 325.")),
     lesson("2-regroup", 1, "Trade at the Supply Post", "2.NBT.B",
