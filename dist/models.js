@@ -35,6 +35,44 @@
       .mlm-control>span{display:flex;justify-content:space-between;gap:.4rem;font-size:.88rem;font-weight:620}
       .mlm-control output{font-variant-numeric:tabular-nums;color:#456146}
       .mlm-control input[type=range]{display:block;width:100%;height:24px;accent-color:#3c634a;cursor:pointer;margin:0}
+      .mlm-mill{display:grid;gap:8px;max-width:810px;margin:auto;line-height:1.25;container-type:inline-size;
+        scroll-margin-block:4.5rem .75rem}
+      .mlm-mill button{min-height:44px;min-width:44px;background:#fffef7;border:1px solid #92aa90;border-radius:9px;
+        font-weight:750;line-height:1.15;padding:4px;scroll-margin-block:5rem}
+      .mlm-mill button:focus-visible{outline:3px solid #914811;outline-offset:1px;position:relative;z-index:1}
+      .mlm-mill-key,.mlm-mill-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+      .mlm-mill-key b span{display:block}.mlm-mill-key button{padding-inline:1rem}
+      .mlm-mill-piles{display:grid;gap:8px}
+      .mlm-mill-pile{min-width:0;display:grid;align-content:start;gap:5px;background:#f1f4e6;
+        border:1px solid #c6d1b7;border-radius:12px;padding:6px 8px}
+      .mlm-mill-head button{display:flex;align-items:center;gap:4px;padding-inline:6px;font-size:.94rem}
+      .mlm-mill-head strong{font-size:1.28rem;font-variant-numeric:tabular-nums}
+      .mlm-mill-head b{font-size:.96rem}
+      .mlm-mill-jumps:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+      .mlm-mill-picture{background:#fffdf6;padding:4px;border-radius:7px;display:grid;grid-template-columns:2fr 1fr;gap:6px}
+      .mlm-mill-tens{display:grid;position:relative;grid-template-columns:repeat(12,minmax(0,1fr));padding-block:3px}
+      .mlm-mill-tens.hundred::before{content:'';position:absolute;inset:0 auto 0 0;width:83.3333%;box-sizing:border-box;
+        background:#ffe7b1;border:2px solid #96601e;border-radius:6px}
+      .mlm-rod{display:grid;grid-template-rows:repeat(10,1fr);height:64px;margin:0 2px;position:relative;
+        overflow:hidden;background:#8cba8a;border:1px solid #2c5939;border-radius:3px}
+      .mlm-rod i{box-shadow:inset 0 1px #e1f0cb}
+      .mlm-rod i+i{border-top:1px solid #466a44}
+      .mlm-rod i:nth-child(n+6){background:#aed19b}
+      .mlm-mill-ones{border-left:1px dashed #acb797;padding-left:4px;display:grid;align-content:center;
+        justify-items:center;gap:5px 1px;grid-template-columns:repeat(5,minmax(0,1fr))}
+      .mlm-mill-ones i{width:92%;max-width:17px;aspect-ratio:1;border-radius:50%;background:#edb152;
+        border:1.5px solid #784c20;box-shadow:inset 1px 2px #ffdd8b}
+      .mlm-mill-picture[data-trade=join] .mlm-rod:last-child,.mlm-mill-picture[data-trade=open] .mlm-mill-ones{
+        outline:2px solid #85491a;outline-offset:1px;border-radius:5px}
+      .mlm-mill-place{text-align:center;font-size:.94rem;font-weight:650;text-wrap:balance}
+      .mlm-mill-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+      .mlm-mill-steps button{font-size:1.1rem}
+      .mlm-mill-steps button:nth-child(n+3){color:white;background:#315840;border-color:#315840}
+      .mlm-mill [role=status]{text-align:center;display:grid;gap:4px;font-weight:650;overflow-wrap:anywhere;text-wrap:balance}
+      .mlm-mill [role=status] strong{font-size:1.4rem;font-variant-numeric:tabular-nums}
+      .mlm-mill-feedback{border-radius:7px;padding:5px 7px;background:#f9ebc9;color:#644318;font-size:.96rem}
+      @container (min-width:680px){.mlm-mill-piles{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .mlm-mill-pile{display:flex;flex-direction:column}.mlm-mill-steps{margin-top:auto}.mlm-rod{height:90px}}
       .mlm-votes{display:grid;gap:9px;max-width:600px;margin:auto;text-align:center;line-height:1.3;container-type:inline-size}
       .mlm-votes button{min-width:44px;min-height:44px;padding:5px;border-radius:10px;line-height:1.2;
         border:1px solid #92aa90;background:#fffdf6;font-weight:700;scroll-margin-block:5rem}
@@ -389,6 +427,112 @@
     const bunnies=n=>plural(n,'bunny','bunnies');
     const description=`${bunnies(there)} at the burrow, then ${bunnies(arriving)} hopping over. ${bunnies(total)} in all. ${plural(10-total,'empty spot')}.`;
     return `<svg class="mlm-svg" role="img" aria-label="${description}" viewBox="0 0 360 218"><g aria-hidden="true">${scene}${slots}</g></svg>`;
+  }
+
+  function millView({amounts,limit,caption,compare},root) {
+    const values=amounts.slice();
+    const names=['First pile','Second pile'];
+    const changes=[-10,-1,1,10];
+    const examples=[0,9,36,39,42,62,99,100,109,110,119,limit];
+    const rod=`<span class="mlm-rod">${array(10,()=>'<i></i>')}</span>`;
+    root.classList.add('mlm-mill');
+    root.innerHTML=`<div class="mlm-mill-key"><b>${escape(caption)}<span>10 tens = 1 hundred</span></b>
+        <button type="button">Reset</button>
+      </div>
+      <div class="mlm-mill-piles">${names.map(name=>`
+        <div class="mlm-mill-pile" role="group" aria-label="${name}">
+          <div class="mlm-mill-head">
+            <button type="button" aria-expanded="false">${name} <strong></strong><span aria-hidden="true">▾</span></button>
+            <b></b>
+          </div>
+          <div class="mlm-mill-jumps" role="group" aria-label="Quick numbers for ${name.toLowerCase()}" hidden>
+            ${examples.map(n=>`<button type="button">${n}</button>`).join('')}
+          </div>
+          <div class="mlm-mill-picture" role="img"><div class="mlm-mill-tens"></div><div class="mlm-mill-ones"></div></div>
+          <div class="mlm-mill-place" hidden></div>
+          <div class="mlm-mill-steps">${changes.map(by=>{
+            const action=by<0?`Take ${-by} from`:`Add ${by} to`;
+            return `<button type="button" aria-label="${action} ${name.toLowerCase()}">${by<0?'−':'+'}${Math.abs(by)}</button>`;
+          }).join('')}</div>
+        </div>`).join('')}
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <div class="mlm-mill-feedback"></div><strong aria-hidden="true"></strong><div class="mlm-mill-reason"></div>
+      </div>`;
+    const piles=root.querySelectorAll('.mlm-mill-pile');
+    const status=root.querySelector('[role=status]');
+    const instruction='Pick a pile number to jump ahead.';
+
+    function draw(message,changed,trade='') {
+      piles.forEach((pile,i)=>{
+        const n=values[i], tens=Math.floor(n/10), ones=n%10, digit=tens%10;
+        const heading=pile.querySelector('.mlm-mill-head');
+        heading.querySelector('strong').textContent=n;
+        heading.querySelector('button').setAttribute('aria-label',`${names[i]}, ${n}. Choose a number`);
+        heading.querySelector('b').textContent=`${plural(tens,'ten')} and ${plural(ones,'one')}`;
+        const picture=pile.querySelector('.mlm-mill-picture');
+        picture.dataset.trade=i===changed?trade:'';
+        const bundles=picture.querySelector('.mlm-mill-tens');
+        // The gold frame groups the first ten rods. Every rod still has ten visible parts.
+        bundles.classList.toggle('hundred',tens>=10);
+        bundles.innerHTML=rod.repeat(tens);
+        picture.querySelector('.mlm-mill-ones').innerHTML='<i></i>'.repeat(ones);
+        const place=pile.querySelector('.mlm-mill-place');
+        place.hidden=tens<10;
+        place.textContent=tens>=10?`1 hundred, ${plural(digit,'ten')}, ${plural(ones,'one')}. The tens digit is ${digit}.`:'';
+        picture.setAttribute('aria-label',`${names[i]}, ${n}. ${plural(tens,'bundle')} of 10 and ${plural(ones,'loose one')}.`+
+          (tens>=10?` 10 tens make 1 hundred. ${place.textContent}`:''));
+      });
+      const {symbol,sentence,reason}=compare(...values);
+      status.querySelector('strong').textContent=values.join(` ${symbol} `);
+      status.querySelector('.mlm-mill-reason').textContent=sentence+' '+reason;
+      status.querySelector('.mlm-mill-feedback').textContent=message;
+      if(root.offsetHeight+88<window.innerHeight) root.scrollIntoView({block:'nearest'});
+    }
+
+    function change(i,by) {
+      const before=values[i], after=before+by;
+      if(after<0 || after>limit) return draw(`${names[i]} stays at ${before}. Keep it between 0 and ${limit}.`);
+      values[i]=after;
+      const join=by===1 && after%10===0, open=by===-1 && before%10===0;
+      let message=`${names[i]} · ${before} ${by<0?'−':'+'} ${Math.abs(by)} = ${after}.`;
+      if(join) message+=' Trade 10 ones for 1 ten.';
+      if(before<100 && after>=100) message+=' 10 tens make 1 hundred.';
+      if(before>=100 && after<100) message+=' Open 1 hundred into 10 tens.';
+      if(open) message+=' Open 1 ten into 10 ones. Take 1 away.';
+      draw(message,i,join?'join':open?'open':'');
+    }
+
+    function showChoices(index) {
+      piles.forEach((pile,i)=>{
+        pile.querySelector('.mlm-mill-jumps').hidden=i!==index;
+        pile.querySelector('.mlm-mill-head button').setAttribute('aria-expanded',i===index);
+      });
+    }
+    piles.forEach((pile,i)=>{
+      const toggle=pile.querySelector('.mlm-mill-head button');
+      const jumps=pile.querySelector('.mlm-mill-jumps');
+      toggle.onclick=()=>showChoices(jumps.hidden?i:null);
+      pile.addEventListener('keydown',event=>{
+        if(event.key==='Escape' && !jumps.hidden) {showChoices(null);toggle.focus();}
+      });
+      jumps.querySelectorAll('button').forEach((button,j)=>button.onclick=()=>{
+        values[i]=examples[j];
+        showChoices(null);
+        draw(`${names[i]} is now ${values[i]}.`);
+        toggle.focus();
+      });
+      pile.querySelectorAll('.mlm-mill-steps button').forEach((button,j)=>button.onclick=()=>{
+        showChoices(null);
+        change(i,changes[j]);
+      });
+    });
+    root.querySelector('.mlm-mill-key button').onclick=()=>{
+      values.splice(0,values.length,...amounts);
+      showChoices(null);
+      draw('The starting piles are back.');
+    };
+    draw(instruction);
   }
 
   function fruitSticker(fruit) {
@@ -2656,6 +2800,7 @@
     const {model,id}=lesson;
     if(id==='k-sort') return sortingView(model,root);
     if(id==='k-join') return burrowView(model,root,controls,display);
+    if(id==='1-tens') return millView(model,root);
     if(id==='1-data') return snackVoteView(model,root);
     if(id==='2-graphs') return leafPlotView(model,root,controls);
     if(id==='3-data') return scaledMapView(model,root,controls,display);

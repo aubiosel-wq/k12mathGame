@@ -103,6 +103,38 @@ test('The Sorting Baskets uses the same six identifiable buttons for two rules a
   assert.deepEqual(Array.from(sort.challenges, q => q.options[q.answer]), ['Red square and red circle', 'Plain']);
 });
 
+test('Bundles at the Mill keeps its path and questions and starts with 36 and 42', () => {
+  const lessons = visit('#lesson/1-tens', {}).window.PRIMARY_LESSONS;
+  const mills = lessons.filter(item => item.model?.type === 'mill-bundles');
+  assert.deepEqual(Array.from(mills, item => item.id), ['1-tens']);
+  const [mill] = mills;
+  assert.deepEqual([...mill.model.amounts], [36, 42]);
+  assert.equal(mill.model.limit, 120);
+  assert.deepEqual([...mill.prereqs], ['k-teens']);
+  assert.deepEqual([...mill.connections], ['2-place', '1-tenmath']);
+  assert.deepEqual(Array.from(mill.challenges, q => q.options[q.answer]), ['62', '110']);
+});
+
+test('all 14,641 ordered mill comparisons name the first different digit, including 121 ties', () => {
+  const { model } = visit('#lesson/1-tens', {}).window.PRIMARY_LESSONS.find(item => item.id === '1-tens');
+  const totals = { '<': 0, '=': 0, '>': 0 };
+  for (let a = 0; a <= 120; a++) for (let b = 0; b <= 120; b++) {
+    const result = model.compare(a, b);
+    const sign = Math.sign(a - b);
+    const left = String(a).padStart(3, '0'), right = String(b).padStart(3, '0');
+    const index = [...left].findIndex((digit, i) => digit !== right[i]);
+    const place = ['hundreds', 'tens', 'ones'][index] ?? null;
+    const words = ['is less than', 'equals', 'is greater than'][sign + 1];
+    assert.equal(result.symbol, ['<', '=', '>'][sign + 1]);
+    assert.equal(result.place, place);
+    assert.equal(result.sentence, `${a} ${words} ${b}.`);
+    assert.equal(result.reason, sign === 0 ? 'All the digits match.' :
+      `Look at the ${place}. ${left[index]} ${words} ${right[index]}.`);
+    totals[result.symbol]++;
+  }
+  assert.deepEqual(totals, { '<': 7260, '=': 121, '>': 7260 });
+});
+
 test('Vote for a Snack starts with three fruit counts and keeps the path and questions', () => {
   const lessons = visit('#lesson/1-data', {}).window.PRIMARY_LESSONS;
   const charts = lessons.filter(item => item.model?.type === 'snack-votes');

@@ -17,6 +17,22 @@
     model, challenges
   });
 
+  // Start at the hundreds place, even when a pile has fewer than 100 ones.
+  function comparePiles(first, second) {
+    for (const [unit, place] of [[100, "hundreds"], [10, "tens"], [1, "ones"]]) {
+      const a = Math.floor(first / unit) % 10, b = Math.floor(second / unit) % 10;
+      if (a !== b) {
+        const words = a < b ? "is less than" : "is greater than";
+        return {
+          symbol: a < b ? "<" : ">", place,
+          sentence: `${first} ${words} ${second}.`,
+          reason: `Look at the ${place}. ${a} ${words} ${b}.`
+        };
+      }
+    }
+    return {symbol: "=", place: null, sentence: `${first} equals ${second}.`, reason: "All the digits match."};
+  }
+
   window.PRIMARY_LESSONS = [
     lesson("k-count", 1, "Counting the Meadow", "K.CC.A K.CC.B",
       "Count up to five objects and say how many there are.", "", "k-compare k-sort",
@@ -107,7 +123,7 @@
       "Wrap ten straws into each bundle. Three bundles and six loose straws make thirty-six.",
       "Sketch long rods for tens and dots for ones. Compare 36 and 42 by looking at the rods first.",
       "The left digit of a two-digit number counts tens and the right digit counts ones. Count from 99 to 100, then 101.",
-      model("groups", 3, 10, "Three full bundles hold thirty ones."),
+      {type: "mill-bundles", amounts: [36, 42], limit: 120, caption: "1 bundle = 10 ones", compare: comparePiles},
       question("Which number has six tens and two ones?", "26|60|62|602", 2, "Six groups of ten make sixty. Two ones make sixty-two."),
       question("Which number comes just after 109?", "110|100|119|108", 0, "One more than one hundred nine is one hundred ten.")),
     lesson("1-tenmath", 1, "The Bundle Exchange", "1.NBT.C",
